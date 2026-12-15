@@ -1,98 +1,79 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Mascot } from '@/components/Mascot';
+import { AppText } from '@/components/ui/AppText';
+import { Backdrop } from '@/components/ui/Backdrop';
+import { useReduceMotion } from '@/hooks/useMotion';
+import { useSettings } from '@/store/settings';
+import { colors, fonts, palette } from '@/theme/tokens';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+const SPLASH_MS = 1700;
+
+/** Animated splash: logo + Mo, then on to onboarding (first run) or home. */
+export default function Splash() {
+  const onboarded = useSettings((s) => s.onboarded);
+  const reduceMotion = useReduceMotion();
+
+  const left = useRef(false);
+  const go = () => {
+    if (left.current) return;
+    left.current = true;
+    router.replace(onboarded ? '/home' : '/onboarding');
+  };
+
+  useEffect(() => {
+    const id = setTimeout(go, reduceMotion ? 900 : SPLASH_MS);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <Pressable
+      style={styles.root}
+      onPress={go}
+      accessibilityRole="button"
+      accessibilityLabel="Thinkle. Play. Think. Discover. Tap to continue.">
+      <Backdrop />
+      <View style={styles.center}>
+        <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)}>
+          <Mascot mood="excited" size={190} />
+        </Animated.View>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeInDown.delay(250).duration(500)}
+          style={{ alignItems: 'center' }}>
+          <AppText variant="display" style={styles.logo}>
+            Think<Text style={[styles.logo, { color: palette.coral.deep }]}>le</Text>
+          </AppText>
+          <AppText variant="subheading" color={colors.textMuted}>
+            Play. Think. Discover.
+          </AppText>
+        </Animated.View>
+      </View>
+      <Animated.View entering={reduceMotion ? undefined : FadeIn.delay(600)} style={styles.footer}>
+        <AppText variant="caption" color={colors.textMuted}>
+          a game by
+        </AppText>
+        <Image
+          source={require('../../assets/images/momentra-labs.png')}
+          style={styles.studioLogo}
+          contentFit="contain"
+          accessibilityLabel="Momentra Labs"
+          accessible
+        />
+      </Animated.View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  root: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  logo: { fontSize: 46, lineHeight: 54, color: colors.primaryDeep, fontFamily: fonts.black, letterSpacing: -0.5 },
+  footer: { position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center', gap: 8 },
+  // Official horizontal logo (2400×313) from the Momentra Labs brand kit.
+  studioLogo: { width: 168, aspectRatio: 2400 / 313 },
 });

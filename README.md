@@ -1,56 +1,212 @@
-# Welcome to your Expo app 👋
+# Thinkle
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Play. Think. Discover.** — a bright, friendly brain-games app by **Momentra Labs**.
 
-## Get started
+Thinkle is a collection of short, playful brain games for phones. Players train colors, focus, math, memory,
+logic and speed with Mo — a pink brain mascot — through quick timed rounds, a story adventure and friendly
+duels against rival bots. It works fully offline: no accounts, no chat, no ads and no data leaves the device.
 
-1. Install dependencies
+Built with **React Native + Expo + TypeScript** and **Expo Router**.
 
-   ```bash
-   npm install
-   ```
+---
 
-2. Start the app
+## Contents
 
-   ```bash
-   npx expo start
-   ```
+- [Features](#features)
+- [The games](#the-games)
+- [Play modes](#play-modes)
+- [Progression](#progression)
+- [Safety, privacy and accessibility](#safety-privacy-and-accessibility)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Scripts and quality checks](#scripts-and-quality-checks)
+- [Building an installable app (EAS)](#building-an-installable-app-eas)
+- [Design system](#design-system)
 
-In the output, you'll find options to open the app in a
+---
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Features
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- **7 brain games** across six skills: Colors, Focus, Math, Memory, Logic and Speed.
+- **Game modes:** 30-second and 60-second rounds, **Rush** (a survival clock that refills on right answers)
+  and **Practice** (no clock, no pressure).
+- **Story mode — "Clear the Muddle":** 5 lands, 25 levels and 75 stars. Free grumpy monsters from a gray fog
+  called the Muddle, with a boss at the end of every land.
+- **Duels vs bots:** race a rival bot in the same game. You can watch the bot think and answer its own
+  questions live, beside your own board.
+- **Daily brain workout** (3 games a day) and a **daily challenge**, each with bonus XP.
+- **XP, levels, streaks, 16 badges** and personal bests per game and mode.
+- **Difficulty that grows as you play:** each game ramps up within a round (see below).
+- **Playful, responsive UI:** squishy buttons, a bouncing tab bar, tappable Mo with jokes and fun facts,
+  confetti, sounds and haptics — all calmer with reduce motion.
+- **Fits small phones:** game screens are laid out to fit an iPhone SE–sized screen without scrolling.
 
-## Get a fresh project
+## The games
 
-When you're ready, run:
+| Game | Skill | How it plays | How it gets harder |
+| --- | --- | --- | --- |
+| **Hue Hunt** | Colors | Spot the right color. | More colors and faster rounds. |
+| **Ink Trick** | Focus | A color word printed in a different ink — name the ink, not the word. | Six **ink levels**: Classic → Sneaky dots (answer dots lie) → Flip! (name the word) → Paint splash (name the paint) → Double trouble (top/bottom word) → Ink storm (all mixed, 5 answers). |
+| **Sum Sprint** | Math | Quick sums against the clock. | Bigger numbers and harder operations. |
+| **Rainbow Math** | Math | Solve the sum shown in the right color. | More colors and tougher sums. |
+| **Digit Vault** | Memory | Remember a number, then type it back. | Longer numbers. |
+| **Pattern Path** | Logic | Find the missing number in a pattern. | Trickier sequences. |
+| **Star Snap** | Speed | Tap the stars as fast as you can — leave sleepy clouds alone! | Seven **sky levels**: up to a 5×5 sky with 5 stars, 10 clouds and drifting fog. Stars fade one by one, faster at every level. |
 
-```bash
-npm run reset-project
+Mistakes are never shamed: wrong answers get a gentle wobble, the right answer is shown, and the game moves on.
+
+## Play modes
+
+- **30s / 60s** — classic timed rounds. Keeping a streak earns extra seconds.
+- **Rush** — start with 15 seconds; every right answer adds time back, but the clock drains faster as you level up.
+- **Practice** — no clock and no records; finish whenever you like.
+- **Story** — each level is a battle against a Muddled monster with its own goal and timer.
+- **Duel** — a 75-second race against a rival bot. Rivals: **Smudge** (Rookie), **Splish** (Speedy),
+  **Echo** (Sharp) and **Count Jumble** (Champion), unlocked one after another.
+
+### Story lands
+
+1. **Rainbow Meadow**
+2. **Number Falls**
+3. **Echo Caves**
+4. **Starlight Peaks**
+5. **Muddle Castle**
+
+Each land has 5 levels (the last is a boss), up to 3 stars per level, and its own cast of monsters —
+Smudge, Grizzle the Gray, Splish, Tally, Count Jumble, Fogwing, Nod, Snorvel, Gloomlet and more.
+
+## Progression
+
+- **XP and levels** with friendly level titles.
+- **Day streaks** (can be hidden in Settings — nothing is lost).
+- **16 badges** — tap one on the Progress screen to see how to earn it.
+- **Personal bests** per game for 30s, 60s and Rush.
+- **Weekly XP chart** and recent game history.
+
+## Safety, privacy and accessibility
+
+Thinkle was designed to be safe for all ages:
+
+- **No accounts, no registration, no backend, no database.** All progress is stored only on the device.
+- **No public chat or messaging.** No personal information is collected.
+- **No gambling mechanics, loot boxes or manipulative engagement patterns.**
+- **Never shames** low scores or missed days.
+- **Color is never the only cue:** optional color-helper symbols add a shape to every color, and all answers
+  have text labels.
+- **Reduce motion** is respected (device setting or in-app toggle); animations never get in the way of play.
+- **Screen readers:** every control and game board has descriptive labels.
+- Sounds respect the iOS silent switch; haptics can be turned off.
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Framework | [Expo](https://expo.dev) SDK 58, React Native 0.88, React 19 (React Compiler enabled) |
+| Language | TypeScript |
+| Navigation | [Expo Router](https://docs.expo.dev/router/introduction/) (file-based, typed routes) |
+| State | [Zustand](https://github.com/pmndrs/zustand) with AsyncStorage persistence |
+| Animation | React Native Reanimated 4 |
+| Graphics | react-native-svg (mascot, monsters, game art), lucide-react-native icons |
+| Audio / haptics | expo-audio, expo-haptics |
+| Fonts | Nunito (via @expo-google-fonts) |
+| Testing | Jest (jest-expo) |
+| Builds | EAS Build |
+
+## Project structure
+
+```
+src/
+  app/                 Screens (Expo Router — every file is a route)
+    (tabs)/            Home, Story, Games, Progress, Settings
+    game/[id].tsx      A game round (any mode)
+    battle/[level].tsx A story battle
+    duel/[rival].tsx   A duel vs a rival bot
+    rivals.tsx         Pick a rival
+    results.tsx, victory.tsx, duel-result.tsx, onboarding.tsx
+  components/
+    game/              Game screen pieces (HUD, answer buttons, countdown, layout)
+      bodies/          One component per game
+    story/             Monsters and story scenes
+    duel/              Rival lane and duel cards
+    ui/                Design-system components (Button, Card, Screen, Bouncy, PopIn, …)
+    Mascot.tsx         Mo the brain
+  games/
+    logic/             Pure game logic: round generators and difficulty ramps
+    registry.ts        Game catalogue
+    scoring.ts, rush.ts, timer.ts
+  story/               Chapters, levels, monsters and rules
+  duel/                Rivals, rules and bot questions
+  progression/         XP, levels, daily workout/challenge, badges
+  store/               Zustand stores (progress, settings, story, duel, session)
+  hooks/               Shared hooks (reduced motion, compact layout, game clock)
+  lib/                 Feedback (sounds, haptics) and navigation helpers
+  theme/tokens.ts      Colors, spacing, type scale, radii, shadows
+  __tests__/           Unit tests
+assets/                App icon, splash, images and sounds
+scripts/               Sound generation script
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Game logic in `src/games/logic` is pure and seeded (`rng`), so it is fully unit-tested apart from the UI.
 
-### Other setup steps
+## Getting started
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Requirements: Node.js (LTS) and npm.
 
-## Learn more
+```bash
+npm install
+npx expo start
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Then press **w** for the web preview, scan the QR code with **Expo Go**, or press **a** / **i** for an
+Android emulator / iOS simulator.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+> Always add packages with `npx expo install <package>` so versions stay compatible with the Expo SDK.
 
-## Join the community
+## Scripts and quality checks
 
-Join our community of developers creating universal apps.
+| Command | What it does |
+| --- | --- |
+| `npm start` | Start the Expo dev server |
+| `npm run web` / `android` / `ios` | Start on a specific platform |
+| `npm test` | Run the Jest test suite |
+| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
+| `npm run lint` | ESLint via `expo lint` |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Run typecheck, lint and tests before shipping a change.
+
+## Building an installable app (EAS)
+
+Builds run in the cloud with [EAS](https://docs.expo.dev/eas/). Profiles live in `eas.json`:
+
+- **preview** — internal distribution; Android produces an installable **APK**.
+- **production** — store builds, with automatic version increments.
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview
+```
+
+When the build finishes, EAS gives a download link and QR code for the APK.
+iOS builds need a paid Apple Developer account (TestFlight or ad-hoc distribution).
+
+App identifiers: `com.momentralabs.thinkle` (Android package and iOS bundle ID).
+
+## Design system
+
+| Token | Color |
+| --- | --- |
+| Lavender | `#A78BFA` |
+| Sky | `#60A5FA` |
+| Mint | `#6EE7B7` |
+| Sunshine | `#FCD34D` |
+| Coral | `#FB7185` |
+| Background | `#FFFDF8` |
+| Text | `#303047` |
+
+Rounded, chunky shapes, soft tinted cards and a light, cheerful tone throughout. All tokens live in
+`src/theme/tokens.ts`.
+
+---
+
+Made with care by **Momentra Labs**.
