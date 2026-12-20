@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import type { Difficulty, GameMode } from '@/games/types';
+import type { Difficulty } from '@/games/types';
 
 export interface Settings {
   soundOn: boolean;
@@ -12,7 +12,6 @@ export interface Settings {
   /** Adds a shape to every color so color is never the only cue. */
   colorHelper: boolean;
   showStreaks: boolean;
-  defaultMode: GameMode;
   defaultDifficulty: Difficulty;
   onboarded: boolean;
 }
@@ -28,7 +27,6 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
   colorHelper: false,
   showStreaks: true,
-  defaultMode: 'timed60',
   defaultDifficulty: 'easy',
   onboarded: false,
 };

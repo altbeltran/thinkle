@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { Check, ChevronRight, Flame, Gift, Play, Star, Swords, Trophy, type LucideIcon } from 'lucide-react-native';
+import { Check, Flame, Gift, Play, Star, Swords, Trophy, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/Button';
 import { Bouncy } from '@/components/ui/Bouncy';
 import { Card } from '@/components/ui/Card';
 import { PopIn } from '@/components/ui/PopIn';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
 import { GAMES, getGame } from '@/games/registry';
 import type { GameId } from '@/games/types';
@@ -61,13 +60,17 @@ const MO_LINES: { text: string; mood: MascotMood }[] = [
 ];
 
 function greeting(hour: number): string {
-  if (hour < 12) return 'Good morning, thinker!';
-  if (hour < 18) return 'Good afternoon, thinker!';
-  return 'Good evening, thinker!';
+  if (hour < 12) return 'Good morning!';
+  if (hour < 18) return 'Good afternoon!';
+  return 'Good evening!';
 }
 
 export default function Home() {
   const [moLine, setMoLine] = useState<number | null>(null);
+  // The very smallest phones (e.g. 320×568) drop a few extras so Home still fits without scrolling.
+  const { width, height } = useWindowDimensions();
+  const tiny = height < 620;
+  const narrow = width < 360;
   const profile = useProgress();
   const showStreaks = useSettings((s) => s.showStreaks);
   const defaultDifficulty = useSettings((s) => s.defaultDifficulty);
@@ -101,7 +104,7 @@ export default function Home() {
       ? "Ready for your very first brain game? Let's go!"
       : daily.workoutBonusClaimed
         ? 'Workout done! Anything else is a bonus.'
-        : `Your daily workout is ${workoutDoneCount}/3 done. You've got this!`;
+        : `Workout ${workoutDoneCount}/3 done. You've got this!`;
 
   const boopMo = () => {
     playSound('tap');
@@ -118,7 +121,7 @@ export default function Home() {
           <AppText variant="caption" color={colors.textMuted} style={{ fontFamily: fonts.bold }}>
             Thinkle
           </AppText>
-          <AppText variant="heading" numberOfLines={1} adjustsFontSizeToFit>
+          <AppText variant={narrow ? 'subheading' : 'heading'} numberOfLines={1}>
             {greeting(now.getHours())}
           </AppText>
         </View>
@@ -127,53 +130,44 @@ export default function Home() {
             style={[styles.chip, { backgroundColor: palette.peach.soft }]}
             accessible
             accessibilityLabel={`${streak} day streak`}>
-            <Flame size={18} color={palette.peach.deep} strokeWidth={2.6} />
+            <Flame size={16} color={palette.peach.deep} strokeWidth={2.6} />
             <AppText variant="label" color={palette.peach.deep} style={{ fontFamily: fonts.black }}>
               {streak}
             </AppText>
           </View>
         ) : null}
+        <Bouncy
+          scaleTo={0.92}
+          accessibilityRole="button"
+          accessibilityLabel={`Level ${level.level}, ${level.title}. ${level.xpToNext} XP to level ${level.level + 1}.`}
+          accessibilityHint="Opens your level rewards"
+          onPress={() => router.push('/rewards')}
+          style={[styles.chip, { backgroundColor: palette.lavender.soft }]}>
+          <Star size={16} color={palette.lavender.deep} fill={palette.lavender.base} />
+          <AppText variant="label" color={palette.lavender.deep} style={{ fontFamily: fonts.black }}>
+            {`Lv ${level.level}`}
+          </AppText>
+        </Bouncy>
       </View>
 
-      {/* Mascot greeting + level */}
+      {/* Mo + the one big button */}
       <PopIn>
-        <Card hue="lavender" tone="tint" style={{ gap: spacing.sm, padding: spacing.md }}>
-          <View style={styles.hero}>
-            <Mascot mood={mo?.mood ?? (profile.totalGames === 0 ? 'excited' : 'happy')} size={88} onPress={boopMo} />
-            <View style={{ flex: 1, gap: spacing.sm }}>
-              <SpeechBubble text={mo?.text ?? bubble} />
-              <Button
-                label="Play now"
-                icon={Play}
-                onPress={playNow}
-                size="md"
-                accessibilityHint="Starts your next workout game"
-              />
-            </View>
+        <Card hue="lavender" tone="tint" style={styles.heroCard}>
+          <Mascot
+            mood={mo?.mood ?? (profile.totalGames === 0 ? 'excited' : 'happy')}
+            size={tiny ? 60 : 76}
+            onPress={boopMo}
+          />
+          <View style={{ flex: 1, gap: spacing.xs }}>
+            {tiny && !mo ? null : <SpeechBubble text={mo?.text ?? bubble} />}
+            <Button
+              label="Play now"
+              icon={Play}
+              onPress={playNow}
+              size="md"
+              accessibilityHint="Starts your next workout game"
+            />
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Level ${level.level}, ${level.title}. ${profile.xp} XP, ${level.xpToNext} to level ${level.level + 1}.`}
-            accessibilityHint="Opens your progress"
-            onPress={() => router.navigate('/progress')}
-            style={styles.levelRow}>
-            <View style={styles.levelBadge}>
-              <AppText variant="label" color="#FFFFFF" style={{ fontFamily: fonts.black }}>
-                {level.level}
-              </AppText>
-            </View>
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={styles.rowBetween}>
-                <AppText variant="label" numberOfLines={1} style={{ flex: 1, fontFamily: fonts.heavy }}>
-                  {level.title}
-                </AppText>
-                <AppText variant="caption" color={colors.textMuted}>
-                  {`${level.xpToNext} XP to level ${level.level + 1}`}
-                </AppText>
-              </View>
-              <ProgressBar value={level.progress} hue="lavender" height={10} label={`Level ${level.level} progress`} />
-            </View>
-          </Pressable>
         </Card>
       </PopIn>
 
@@ -183,38 +177,41 @@ export default function Home() {
           hue={storyChapter.hue}
           kicker="STORY"
           title={storyComplete ? 'Kingdom saved!' : nextLevel.title}
-          detail={storyComplete ? 'Go for 3 stars' : `Land ${storyChapter.number} · ${storyChapter.land}`}
+          detail={storyComplete ? 'Go for 3 stars' : `Land ${storyChapter.number}`}
           footer={`${storyStars.earned}/${storyStars.max}`}
           footerIcon={Star}
+          showFooter={!narrow}
           label={`Story mode. ${storyComplete ? 'Story complete' : `Next up: ${nextLevel.title}`}. ${storyStars.earned} of ${storyStars.max} stars.`}
           onPress={() => router.navigate('/story')}>
           <Monster
             monster={getMonster(nextLevel.monsterId)}
             mood={storyComplete ? 'freed' : 'muddled'}
-            size={60}
+            size={44}
             animated={false}
           />
         </ModeTile>
         <ModeTile
           hue="coral"
-          kicker="DUEL · VS BOT"
+          kicker="DUEL"
           title={`vs ${duelRival.name}`}
           detail={duelRival.title}
           footer={`${duelWins} ${duelWins === 1 ? 'win' : 'wins'}`}
           footerIcon={Trophy}
+          showFooter={!narrow}
           label={`Duel a rival bot. Next rival: ${duelRival.name}, ${duelRival.title}. ${duelWins} duel wins.`}
           onPress={() => router.push('/rivals')}>
-          <View style={styles.versus}>
-            <Mascot mood="excited" size={46} animated={false} />
-            <Swords size={14} color={palette.coral.deep} />
-            <Monster monster={getMonster(duelRival.monsterId)} mood="freed" size={46} animated={false} />
+          <View>
+            <Monster monster={getMonster(duelRival.monsterId)} mood="freed" size={44} animated={false} />
+            <View style={styles.swords}>
+              <Swords size={11} color="#FFFFFF" strokeWidth={3} />
+            </View>
           </View>
         </ModeTile>
       </PopIn>
 
       {/* Today: workout + challenge in one card */}
       <PopIn delay={160}>
-        <Card hue="mint" tone="tint" style={{ gap: spacing.sm, padding: spacing.md }}>
+        <Card hue="mint" tone="tint" style={{ gap: spacing.xs, padding: spacing.sm }}>
           <View style={styles.rowBetween}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <AppText variant="subheading" style={{ fontFamily: fonts.black }}>
@@ -246,7 +243,7 @@ export default function Home() {
                   accessibilityHint="Opens the game"
                   onPress={() => openGame(id)}>
                   <View>
-                    <GameArt id={id} size={40} />
+                    <GameArt id={id} size={34} />
                     {done ? (
                       <View style={styles.doneTick}>
                         <Check size={12} color="#FFFFFF" strokeWidth={3.5} />
@@ -276,7 +273,7 @@ export default function Home() {
             }
             onPress={() => openGame(challenge.gameId, { mode: challenge.mode, difficulty: defaultDifficulty })}
             style={styles.challenge}>
-            <GameArt id={challenge.gameId} size={40} />
+            <GameArt id={challenge.gameId} size={34} />
             <View style={{ flex: 1 }}>
               <AppText
                 variant="caption"
@@ -284,7 +281,7 @@ export default function Home() {
                 style={{ fontFamily: fonts.black, fontSize: 11 }}>
                 DAILY CHALLENGE
               </AppText>
-              <AppText variant="label" numberOfLines={2} style={{ fontFamily: fonts.heavy, lineHeight: 18 }}>
+              <AppText variant="caption" numberOfLines={2} style={{ fontFamily: fonts.heavy, lineHeight: 16 }}>
                 {challenge.description}
               </AppText>
             </View>
@@ -321,7 +318,9 @@ function SpeechBubble({ text }: { text: string }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Animated.View style={[styles.speech, style]} accessibilityLiveRegion="polite">
-      <AppText variant="label">{text}</AppText>
+      <AppText variant="label" numberOfLines={3} style={{ fontSize: 14, lineHeight: 19 }}>
+        {text}
+      </AppText>
     </Animated.View>
   );
 }
@@ -334,6 +333,7 @@ function ModeTile({
   detail,
   footer,
   footerIcon: FooterIcon,
+  showFooter = true,
   label,
   onPress,
   children,
@@ -344,6 +344,7 @@ function ModeTile({
   detail: string;
   footer: string;
   footerIcon: LucideIcon;
+  showFooter?: boolean;
   label: string;
   onPress: () => void;
   children: React.ReactNode;
@@ -359,29 +360,26 @@ function ModeTile({
       <View style={styles.tileArt} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {children}
       </View>
-      <AppText variant="caption" color={h.deep} numberOfLines={1} style={{ fontFamily: fonts.black, fontSize: 11 }}>
-        {kicker}
-      </AppText>
-      <AppText
-        variant="label"
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        style={{ fontFamily: fonts.black, fontSize: 15, lineHeight: 19 }}>
-        {title}
-      </AppText>
-      <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
-        {detail}
-      </AppText>
-      <View style={styles.tileFoot}>
-        <View style={styles.tileStat}>
-          <FooterIcon size={14} color={palette.sunshine.deep} fill={palette.sunshine.base} />
-          <AppText variant="caption" style={{ fontFamily: fonts.heavy }}>
-            {footer}
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+          <AppText variant="caption" color={h.deep} style={{ fontFamily: fonts.black, fontSize: 11, lineHeight: 14 }}>
+            {kicker}
           </AppText>
+          {showFooter ? (
+            <>
+              <FooterIcon size={11} color={palette.sunshine.deep} fill={palette.sunshine.base} />
+              <AppText variant="caption" style={{ fontFamily: fonts.heavy, fontSize: 11, lineHeight: 14 }}>
+                {footer}
+              </AppText>
+            </>
+          ) : null}
         </View>
-        <View style={[styles.tileGo, { backgroundColor: h.deep }]}>
-          <ChevronRight size={16} color="#FFFFFF" strokeWidth={3} />
-        </View>
+        <AppText variant="label" numberOfLines={2} style={{ fontFamily: fonts.black, fontSize: 14, lineHeight: 17 }}>
+          {title}
+        </AppText>
+        <AppText variant="caption" color={colors.textMuted} numberOfLines={1} style={{ fontSize: 12, lineHeight: 15 }}>
+          {detail}
+        </AppText>
       </View>
     </Bouncy>
   );
@@ -389,34 +387,32 @@ function ModeTile({
 
 const styles = StyleSheet.create({
   modes: { flexDirection: 'row', gap: spacing.sm },
-  section: { gap: spacing.lg },
   tile: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderWidth: 2,
     borderRadius: radius.lg,
-    padding: spacing.sm,
-    gap: 2,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: 6,
+    minHeight: 64,
   },
-  tileArt: { height: 54, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  tileFoot: {
-    flexDirection: 'row',
+  tileArt: { width: 46, alignItems: 'center', justifyContent: 'center' },
+  swords: {
+    position: 'absolute',
+    right: -3,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: palette.coral.deep,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 'auto',
-    paddingTop: 6,
+    justifyContent: 'center',
   },
-  tileStat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-  },
-  tileGo: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  versus: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chip: {
     flexDirection: 'row',
@@ -431,7 +427,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderBottomLeftRadius: 4,
-    padding: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
   },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   levelBadge: {
@@ -476,5 +473,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badges: { flexDirection: 'row', justifyContent: 'space-between' },
 });

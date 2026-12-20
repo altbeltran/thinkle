@@ -472,7 +472,6 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
         {short ? null : <FeedbackToast feedback={feedback} />}
         <Body
           difficulty={rival.difficulty}
-          practice={false}
           paused={frozen}
           correctSoFar={session.correct}
           colorHelper={colorHelper}

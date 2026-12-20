@@ -17,7 +17,7 @@ import {
 const TICK_MS = 200;
 
 export interface GameClock {
-  /** Remaining ms for timed rounds; null in practice mode. */
+  /** Remaining ms for timed rounds; null for an untimed clock. */
   remaining: number | null;
   elapsed: number;
   running: boolean;

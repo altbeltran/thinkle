@@ -44,3 +44,6 @@ example
 
 # Local Claude Code config
 .claude/
+
+# Promo video renders (large files)
+marketing/*.mp4

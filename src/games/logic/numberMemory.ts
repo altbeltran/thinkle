@@ -21,10 +21,10 @@ export function generateSequence(length: number, rng: Rng): string {
   return out;
 }
 
-/** How long the sequence stays visible. Practice mode gets extra time. */
-export function showDurationMs(length: number, difficulty: Difficulty, practice = false): number {
+/** How long the sequence stays visible. */
+export function showDurationMs(length: number, difficulty: Difficulty): number {
   const base = (700 + 450 * length) * SHOW_FACTOR[difficulty];
-  return Math.round(practice ? base * 1.5 : base);
+  return Math.round(base);
 }
 
 export function nextLength(current: number, wasCorrect: boolean, difficulty: Difficulty): number {

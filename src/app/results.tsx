@@ -16,6 +16,7 @@ import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 
+import { ABILITY_LOOK } from '@/components/abilityLook';
 import { AchievementMedal } from '@/components/AchievementBadge';
 import { Mascot } from '@/components/Mascot';
 import { StatTile } from '@/components/StatTile';
@@ -33,6 +34,7 @@ import { formatClock } from '@/games/timer';
 import { haptic, playSound } from '@/lib/feedback';
 import { goHome, openGame } from '@/lib/navigation';
 import { useReduceMotion } from '@/hooks/useMotion';
+import { rewardsBetween } from '@/progression/abilities';
 import { levelFromXp, levelTitle } from '@/progression/levels';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
@@ -78,6 +80,7 @@ export default function Results() {
   const msg = resultMessage(result);
   const level = levelFromXp(xp);
   const leveledUp = outcome.levelAfter > outcome.levelBefore;
+  const newRewards = rewardsBetween(outcome.levelBefore, outcome.levelAfter);
   const enter = (delay: number) => (reduceMotion ? undefined : FadeInUp.delay(delay).duration(400));
 
   return (
@@ -154,7 +157,12 @@ export default function Results() {
               <StatTile icon={Timer} hue="grape" value={`${result.avgReactionMs} ms`} label="Average reaction" />
             ) : null}
             {result.longestSequence !== undefined ? (
-              <StatTile icon={Zap} hue="grape" value={`${result.longestSequence} digits`} label="Longest number" />
+              <StatTile
+                icon={Zap}
+                hue="grape"
+                value={`${result.longestSequence} ${result.gameId === 'reaction-rush' ? 'stars' : 'digits'}`}
+                label={result.gameId === 'reaction-rush' ? 'Biggest pattern' : 'Longest number'}
+              />
             ) : null}
           </Animated.View>
         ) : null}
@@ -198,6 +206,32 @@ export default function Results() {
               </View>
               <Sparkles size={28} color={palette.sunshine.deep} />
             </Card>
+            {newRewards.length > 0 ? (
+              <Card hue="grape" tone="tint" style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+                <AppText variant="label" style={{ fontFamily: fonts.black }}>
+                  {newRewards.length > 1 ? 'New abilities unlocked!' : 'New ability unlocked!'}
+                </AppText>
+                {newRewards.map((r) => {
+                  const look = ABILITY_LOOK[r.ability];
+                  const Icon = look.icon;
+                  return (
+                    <View key={r.level} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                      <View style={[styles.abilityIcon, { backgroundColor: palette[look.hue].soft }]}>
+                        <Icon size={22} color={palette[look.hue].deep} strokeWidth={2.4} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <AppText variant="label" style={{ fontFamily: fonts.heavy }}>
+                          {r.title}
+                        </AppText>
+                        <AppText variant="caption" color={colors.textMuted}>
+                          {r.description}
+                        </AppText>
+                      </View>
+                    </View>
+                  );
+                })}
+              </Card>
+            ) : null}
           </Animated.View>
         ) : null}
 
@@ -274,6 +308,7 @@ const styles = StyleSheet.create({
   },
   tiles: { flexDirection: 'row', gap: spacing.sm },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  abilityIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   levelBadge: {
     width: 56,
     height: 56,

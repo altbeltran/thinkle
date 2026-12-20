@@ -12,7 +12,6 @@ export interface AnswerExtra {
 /** Props every game's play area receives from the game screen. */
 export interface GameBodyProps {
   difficulty: Difficulty;
-  practice: boolean;
   /** True while the pause overlay or leave dialog is showing: freeze all timers and input. */
   paused: boolean;
   /** Correct answers so far this round, used for in-round difficulty ramps. */

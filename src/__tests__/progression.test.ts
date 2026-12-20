@@ -15,7 +15,7 @@ import {
 } from '@/progression/daily';
 import { levelFromXp, xpToReach } from '@/progression/levels';
 import { HISTORY_LIMIT, applySession, emptyProfile } from '@/progression/profile';
-import { PRACTICE_XP_CAP, TIMED_XP_CAP, xpForSession } from '@/progression/xp';
+import { TIMED_XP_CAP, xpForSession } from '@/progression/xp';
 
 function result(overrides: Partial<SessionResult> = {}): SessionResult {
   return {
@@ -61,7 +61,7 @@ describe('xp', () => {
     expect(xpForSession({ mode: 'timed60', correct: 0, attempts: 3, accuracy: 0 })).toBe(10);
     expect(xpForSession({ mode: 'timed60', correct: 8, attempts: 10, accuracy: 80 })).toBe(36);
     expect(xpForSession({ mode: 'timed60', correct: 500, attempts: 500, accuracy: 100 })).toBe(TIMED_XP_CAP);
-    expect(xpForSession({ mode: 'practice', correct: 500, attempts: 500, accuracy: 100 })).toBe(PRACTICE_XP_CAP);
+    expect(xpForSession({ mode: 'rush', correct: 500, attempts: 500, accuracy: 100 })).toBe(TIMED_XP_CAP);
   });
 });
 
@@ -139,12 +139,16 @@ describe('applySession', () => {
     expect(outcome.unlocked.map((a) => a.id)).toContain('first-game');
   });
 
-  it('does not set personal bests in practice mode', () => {
-    const { profile, outcome } = applySession(emptyProfile(), result({ mode: 'practice' }), DAY);
+  it('does not set personal bests for an old saved practice round', () => {
+    const { outcome } = applySession(emptyProfile(), result({ mode: 'practice' }), DAY);
     expect(outcome.isNewBest).toBe(false);
-    expect(profile.stats['math-rush']!.bestScore).toEqual({ timed30: 0, timed60: 0, rush: 0 });
-    expect(profile.practiceGames).toBe(1);
-    expect(outcome.unlocked.map((a) => a.id)).toContain('practice');
+  });
+
+  it('awards Brave Brain for a Rush on Hard only', () => {
+    const easy = applySession(emptyProfile(), result({ mode: 'rush', difficulty: 'easy' }), DAY);
+    expect(easy.outcome.unlocked.map((a) => a.id)).not.toContain('practice');
+    const hard = applySession(emptyProfile(), result({ mode: 'rush', difficulty: 'hard' }), DAY);
+    expect(hard.outcome.unlocked.map((a) => a.id)).toContain('practice');
   });
 
   it('records a first Rush best on a profile saved before Rush existed', () => {
@@ -175,7 +179,7 @@ describe('applySession', () => {
     let p = emptyProfile();
     let bonusCount = 0;
     for (const gameId of [...workout, ...workout]) {
-      const r = applySession(p, result({ gameId, mode: 'practice' }), DAY);
+      const r = applySession(p, result({ gameId, mode: 'rush' }), DAY);
       p = r.profile;
       if (r.outcome.workoutCompletedNow) {
         bonusCount++;

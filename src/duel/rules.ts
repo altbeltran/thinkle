@@ -100,7 +100,7 @@ export const GAME_PACE: Record<GameId, number> = {
   'color-math': 1.4,
   'number-memory': 3,
   'pattern-logic': 1.7,
-  'reaction-rush': 0.9,
+  'reaction-rush': 2.4,
 };
 
 export function getRival(id: string): Rival | undefined {

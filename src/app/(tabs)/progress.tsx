@@ -1,4 +1,5 @@
-import { Award, CalendarCheck, Flame, Gamepad2, Map, Sparkles, Swords } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Award, CalendarCheck, Flame, Gamepad2, Gift, Map, Sparkles, Swords } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -7,6 +8,7 @@ import { GameArt } from '@/components/game/GameArt';
 import { Mascot } from '@/components/Mascot';
 import { StatTile } from '@/components/StatTile';
 import { AppText } from '@/components/ui/AppText';
+import { Bouncy } from '@/components/ui/Bouncy';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
@@ -26,11 +28,8 @@ import { colors, fonts, palette, radius, spacing, tabBarSpace } from '@/theme/to
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
-const BEST_MODES = [
-  ['timed30', '30s'],
-  ['timed60', '60s'],
-  ['rush', 'Rush'],
-] as const;
+// Rush is the one timed mode now; old 30s/60s bests stay saved but aren't shown.
+const BEST_MODES = [['rush', 'Rush best']] as const;
 const MODE_LABEL: Record<GameMode, string> = {
   timed30: '30s',
   timed60: '60s',
@@ -73,20 +72,31 @@ export default function Progress() {
       <AppText variant="title">Your progress</AppText>
 
       {/* Level strip */}
-      <Card hue="lavender" tone="tint" style={styles.levelCard}>
+      <Bouncy
+        scaleTo={0.97}
+        onPress={() => router.push('/rewards')}
+        accessibilityRole="button"
+        accessibilityLabel={`Level ${level.level}, ${level.title}. ${level.intoLevel} of ${level.levelSpan} XP. Open level rewards.`}
+        style={[styles.levelCard, { backgroundColor: palette.lavender.soft }]}>
         <Mascot mood="happy" size={60} animated={false} />
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.rowBetween}>
             <AppText variant="subheading" numberOfLines={1} style={{ flex: 1, fontFamily: fonts.black }}>
               {`Level ${level.level} · ${level.title}`}
             </AppText>
+            <View style={styles.rewardsChip}>
+              <Gift size={14} color="#FFFFFF" />
+              <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
+                Rewards
+              </AppText>
+            </View>
           </View>
           <ProgressBar value={level.progress} height={10} label={`Level ${level.level} progress`} />
           <AppText variant="caption" color={colors.textMuted}>
             {level.intoLevel} / {level.levelSpan} XP · {p.xp} XP total
           </AppText>
         </View>
-      </Card>
+      </Bouncy>
 
       <Segmented<Section>
         label="Progress section"
@@ -180,7 +190,9 @@ export default function Progress() {
                   <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
                     {s
                       ? `${s.plays} played · ${accuracy(s.totalCorrect, s.totalAttempts)}% right` +
-                        (s.longestSequence ? ` · ${s.longestSequence} digits` : '') +
+                        (s.longestSequence
+                          ? ` · ${s.longestSequence} ${g.id === 'reaction-rush' ? 'stars' : 'digits'}`
+                          : '') +
                         (s.bestReactionMs ? ` · ${s.bestReactionMs} ms` : '')
                       : 'Not played yet'}
                   </AppText>
@@ -297,7 +309,24 @@ export default function Progress() {
 
 const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: spacing.sm },
-  levelCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+  levelCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: palette.lavender.base,
+  },
+  rewardsChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: palette.lavender.deep,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   badgeDetail: { gap: 2, padding: spacing.md, minHeight: 72, justifyContent: 'center' },
@@ -322,7 +351,7 @@ const styles = StyleSheet.create({
   },
   bests: { flexDirection: 'row', gap: 4 },
   bestCell: {
-    width: 42,
+    width: 64,
     alignItems: 'center',
     paddingVertical: 3,
     borderRadius: radius.sm,

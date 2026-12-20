@@ -1,6 +1,16 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { RUSH_MAX_MS, RUSH_MAX_RATE, RUSH_START_MS, formatRate, rushDrainRate, rushRefillMs } from '@/games/rush';
+import {
+  RUSH_MAX_MS,
+  RUSH_MAX_RATE,
+  RUSH_MIN_REFILL_SHARE,
+  RUSH_START_MS,
+  formatRate,
+  rushDrainRate,
+  rushMaxMs,
+  rushRefillMs,
+  rushRefillShare,
+} from '@/games/rush';
 import {
   createTimer,
   elapsedMs,
@@ -33,8 +43,40 @@ describe('Rush rules', () => {
 
   it('refills more for games whose answers take longer', () => {
     expect(rushRefillMs('pattern-logic')).toBeGreaterThan(rushRefillMs('color-match'));
-    expect(rushRefillMs('number-memory', 8)).toBeGreaterThan(rushRefillMs('number-memory', 3));
-    expect(rushRefillMs('number-memory')).toBe(rushRefillMs('number-memory', 3));
+    expect(rushRefillMs('number-memory', { sequenceLength: 8 })).toBeGreaterThan(
+      rushRefillMs('number-memory', { sequenceLength: 3 }),
+    );
+    expect(rushRefillMs('number-memory')).toBe(rushRefillMs('number-memory', { sequenceLength: 3 }));
+  });
+
+  it('shrinks refills as the run goes on, down to a floor', () => {
+    expect(rushRefillShare(0)).toBe(1);
+    expect(rushRefillShare(4)).toBe(1);
+    expect(rushRefillShare(5)).toBe(0.9);
+    expect(rushRefillShare(10)).toBe(0.81);
+    expect(rushRefillShare(10_000)).toBe(RUSH_MIN_REFILL_SHARE);
+    const early = rushRefillMs('math-rush', { correctSoFar: 0 });
+    const late = rushRefillMs('math-rush', { correctSoFar: 30 });
+    expect(late).toBeLessThan(early * 0.6);
+    // Never shrinks to nothing.
+    expect(rushRefillMs('math-rush', { correctSoFar: 10_000 })).toBeGreaterThan(0);
+  });
+
+  it('refills less and holds less time on harder difficulties', () => {
+    const at = (difficulty: 'easy' | 'medium' | 'hard') => rushRefillMs('stroop', { difficulty });
+    expect(at('easy')).toBeGreaterThan(at('medium'));
+    expect(at('medium')).toBeGreaterThan(at('hard'));
+    expect(rushMaxMs('easy')).toBe(RUSH_MAX_MS);
+    expect(rushMaxMs('easy')).toBeGreaterThan(rushMaxMs('hard'));
+    expect(rushMaxMs('hard')).toBeGreaterThanOrEqual(RUSH_START_MS);
+  });
+
+  it('eventually refills less than the clock drains for even a very fast player', () => {
+    // A player answering a Hue Hunt question every 0.8 s of real time, deep into a run.
+    const realMsPerAnswer = 800;
+    const correct = 200;
+    const clockSpent = realMsPerAnswer * rushDrainRate(correct);
+    expect(rushRefillMs('color-match', { correctSoFar: correct, difficulty: 'easy' })).toBeLessThan(clockSpent);
   });
 });
 

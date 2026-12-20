@@ -23,7 +23,7 @@ import { IconBubble } from '@/components/ui/IconBubble';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import type { Difficulty, GameMode } from '@/games/types';
+import type { Difficulty } from '@/games/types';
 import { haptic } from '@/lib/feedback';
 import { useProgress } from '@/store/progress';
 import { useSettings, type Settings } from '@/store/settings';
@@ -106,21 +106,11 @@ export default function SettingsScreen() {
       <SectionHeader title="Game defaults" />
       <Card style={{ gap: spacing.sm, padding: spacing.md }}>
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="label">Round length</AppText>
-          <Segmented<GameMode>
-            label="Default round length"
-            value={settings.defaultMode}
-            onChange={(v) => set('defaultMode', v)}
-            options={[
-              { value: 'timed30', label: '30 sec' },
-              { value: 'timed60', label: '60 sec' },
-              { value: 'rush', label: 'Rush', hint: 'refills' },
-              { value: 'practice', label: 'Practice', hint: 'no clock' },
-            ]}
-          />
-        </View>
-        <View style={{ gap: spacing.xs }}>
           <AppText variant="label">Difficulty</AppText>
+          <AppText variant="caption" color={colors.textMuted}>
+            Every game is a Rush: right answers add time back, but the refills shrink as you go. Harder levels refill
+            less.
+          </AppText>
           <Segmented<Difficulty>
             label="Default difficulty"
             value={settings.defaultDifficulty}

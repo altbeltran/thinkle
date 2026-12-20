@@ -3,6 +3,7 @@ import { Play } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
+import { AbilityBar, type AbilitySlot, type ActiveAbility } from '@/components/game/AbilityBar';
 import { GAME_BODIES } from '@/components/game/bodies';
 import { Countdown } from '@/components/game/Countdown';
 import { FeedbackToast, type FeedbackState } from '@/components/game/FeedbackToast';
@@ -15,7 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Screen } from '@/components/ui/Screen';
 import { getGame, type GameDefinition } from '@/games/registry';
-import { RUSH_MAX_MS, formatRate, rushDrainRate, rushRefillMs } from '@/games/rush';
+import { formatRate, rushDrainRate, rushMaxMs, rushRefillMs } from '@/games/rush';
 import {
   answerEvents,
   applyAnswer,
@@ -31,26 +32,25 @@ import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useGameClock } from '@/hooks/useGameClock';
 import { answerFeedback, haptic, playSound, preloadGameSounds } from '@/lib/feedback';
 import { goHome } from '@/lib/navigation';
+import { abilitiesForLevel, hasActiveAbilities } from '@/progression/abilities';
+import { levelFromXp } from '@/progression/levels';
 import { noOutcome } from '@/progression/profile';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
 import { useSettings } from '@/store/settings';
 import { colors, palette, spacing } from '@/theme/tokens';
 
-const MODES: GameMode[] = ['timed30', 'timed60', 'rush', 'practice'];
+// Every game plays Rush (the refilling clock). Old 30s/60s and Practice links fall back to Rush.
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 
 type Phase = 'intro' | 'countdown' | 'playing';
 
 export default function GameScreen() {
   const params = useLocalSearchParams<{ id: string; mode?: string; difficulty?: string; autostart?: string }>();
-  const defaultMode = useSettings((s) => s.defaultMode);
   const defaultDifficulty = useSettings((s) => s.defaultDifficulty);
   const game = getGame(params.id ?? '');
 
-  const [mode, setMode] = useState<GameMode>(
-    MODES.includes(params.mode as GameMode) ? (params.mode as GameMode) : defaultMode,
-  );
+  const mode: GameMode = 'rush';
   const [difficulty, setDifficulty] = useState<Difficulty>(
     DIFFICULTIES.includes(params.difficulty as Difficulty) ? (params.difficulty as Difficulty) : defaultDifficulty,
   );
@@ -74,7 +74,6 @@ export default function GameScreen() {
         game={game}
         mode={mode}
         difficulty={difficulty}
-        onModeChange={setMode}
         onDifficultyChange={setDifficulty}
         onStart={() => setPhase('countdown')}
       />
@@ -93,9 +92,11 @@ export default function GameScreen() {
 }
 
 function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: GameMode; difficulty: Difficulty }) {
-  const durationMs = MODE_DURATION_MS[mode];
-  const practice = mode === 'practice';
   const rush = mode === 'rush';
+  // Level-reward abilities, fixed for the whole round (levels only change once it's saved).
+  const [kit] = useState(() => abilitiesForLevel(levelFromXp(useProgress.getState().xp).level));
+  const baseDuration = MODE_DURATION_MS[mode];
+  const durationMs = rush && baseDuration !== null ? baseDuration + kit.headStartMs : baseDuration;
   const colorHelper = useSettings((s) => s.colorHelper);
   const recordSession = useProgress((s) => s.recordSession);
   const setLast = useLastSession((s) => s.setLast);
@@ -109,6 +110,19 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
   const [leaving, setLeaving] = useState(false);
   const finished = useRef(false);
   const lastTickSecond = useRef<number | null>(null);
+
+  // Abilities: uses spent this round, and which timed effects are running.
+  const [used, setUsed] = useState({ boost: 0, shield: 0, freeze: 0, calm: 0 });
+  const usedRef = useRef(used);
+  const [freezing, setFreezing] = useState(false);
+  const [calming, setCalming] = useState(false);
+  const calmingRef = useRef(false);
+  const abilityTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const menuOpenRef = useRef(false);
+  useEffect(() => {
+    menuOpenRef.current = paused || leaving;
+  });
+  useEffect(() => () => abilityTimers.current.forEach(clearTimeout), []);
 
   const finishRef = useRef<() => void>(() => {});
   const clock = useGameClock(
@@ -179,15 +193,29 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       const prev = sessionRef.current;
       const quick = correct ? speedBonus(extra?.answerMs) : 0;
       let next = applyAnswer(prev, { correct, difficulty, ...extra, bonus: (extra?.bonus ?? 0) + quick });
+      // Streak Shield: a miss keeps a streak of 2+ alive while shields last.
+      const shielded = rush && !correct && prev.streak >= 2 && usedRef.current.shield < kit.shieldCharges;
+      if (shielded) {
+        next = { ...next, streak: prev.streak };
+        usedRef.current = { ...usedRef.current, shield: usedRef.current.shield + 1 };
+        setUsed(usedRef.current);
+      }
       // Streak bonus time is for the fixed-length rounds; Rush refills on every right answer instead.
       const events = answerEvents(prev, next, mode === 'timed30' || mode === 'timed60');
       if (rush && correct) {
-        const added = addTime(rushRefillMs(game.id, extra?.sequenceLength), RUSH_MAX_MS);
+        const refill = rushRefillMs(game.id, {
+          sequenceLength: extra?.sequenceLength,
+          correctSoFar: prev.correct,
+          difficulty,
+          floor: kit.refillFloor,
+        });
+        const added = addTime(refill, rushMaxMs(difficulty));
         if (added > 0) setTimePop({ id: next.attempts, text: `+${Number((added / 1000).toFixed(1))}s` });
       }
       const newRate = rush ? rushDrainRate(next.correct) : 1;
       const speedUp = rush && newRate > rushDrainRate(prev.correct);
-      if (speedUp) setRate(newRate);
+      // Calm Clock holds normal speed; the new speed applies when it ends.
+      if (speedUp && !calmingRef.current) setRate(newRate);
       if (events.timeBonusMs) {
         next = { ...next, bonusTimeMs: next.bonusTimeMs + events.timeBonusMs };
         addTime(events.timeBonusMs);
@@ -201,7 +229,9 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       // One message per answer: the biggest moment wins.
       const id = next.attempts;
       let special: 'combo' | 'levelUp' | 'timeBonus' | null = null;
-      if (events.comboUp) {
+      if (shielded) {
+        setFeedback({ id, tone: 'power', text: 'Shield saved your streak!' });
+      } else if (events.comboUp) {
         special = 'combo';
         setFeedback({ id, tone: 'combo', text: `Combo ×${events.comboUp}!` });
       } else if (events.stageUp) {
@@ -229,7 +259,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
         haptic('celebrate');
       }
     },
-    [difficulty, mode, rush, game.id, addTime, setRate],
+    [difficulty, mode, rush, game.id, addTime, setRate, kit],
   );
 
   // Clear the feedback word after a moment.
@@ -246,7 +276,55 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
     setLeaving(false);
     setPaused(false);
     clock.start();
+    // Opening a menu ends a Freeze early, so the clock never stays stopped by mistake.
+    setFreezing(false);
   };
+
+  const triggerAbility = (id: ActiveAbility) => {
+    if (finished.current || menuOpenRef.current) return;
+    const left =
+      { boost: kit.boostCharges, freeze: kit.freezeCharges, calm: kit.calmCharges }[id] - usedRef.current[id];
+    if (left <= 0) return;
+    usedRef.current = { ...usedRef.current, [id]: usedRef.current[id] + 1 };
+    setUsed(usedRef.current);
+    playSound('timeBonus');
+    haptic('celebrate');
+    const fid = Date.now();
+    if (id === 'boost') {
+      const added = clock.addTime(kit.boostMs);
+      setTimePop({ id: fid, text: `+${added / 1000}s` });
+      setFeedback({ id: fid, tone: 'power', text: `Time Boost! +${kit.boostMs / 1000}s` });
+    } else if (id === 'freeze') {
+      clock.pause();
+      setFreezing(true);
+      setFeedback({ id: fid, tone: 'power', text: `Freeze! Clock stopped for ${kit.freezeMs / 1000}s` });
+      abilityTimers.current.push(
+        setTimeout(() => {
+          setFreezing(false);
+          if (!finished.current && !menuOpenRef.current) clock.start();
+        }, kit.freezeMs),
+      );
+    } else {
+      calmingRef.current = true;
+      setCalming(true);
+      setRate(1);
+      setFeedback({ id: fid, tone: 'power', text: `Calm Clock! Normal speed for ${kit.calmMs / 1000}s` });
+      abilityTimers.current.push(
+        setTimeout(() => {
+          calmingRef.current = false;
+          setCalming(false);
+          setRate(rushDrainRate(sessionRef.current.correct));
+        }, kit.calmMs),
+      );
+    }
+  };
+
+  const abilitySlots: AbilitySlot[] = [];
+  if (rush && hasActiveAbilities(kit)) {
+    if (kit.boostCharges) abilitySlots.push({ id: 'boost', left: kit.boostCharges - used.boost });
+    if (kit.freezeCharges) abilitySlots.push({ id: 'freeze', left: kit.freezeCharges - used.freeze, active: freezing });
+    if (kit.calmCharges) abilitySlots.push({ id: 'calm', left: kit.calmCharges - used.calm, active: calming });
+  }
 
   const Body = GAME_BODIES[game.id];
   const frozen = paused || leaving;
@@ -258,8 +336,10 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
         <Hud
           hue={game.hue}
           remainingMs={clock.remaining}
-          durationMs={rush ? RUSH_MAX_MS : durationMs === null ? null : durationMs + session.bonusTimeMs}
+          durationMs={rush ? rushMaxMs(difficulty) : durationMs === null ? null : durationMs + session.bonusTimeMs}
           rate={rush ? clock.rate : 1}
+          frozen={freezing}
+          abilities={abilitySlots.length ? <AbilityBar slots={abilitySlots} onUse={triggerAbility} /> : undefined}
           elapsedMs={clock.elapsed}
           score={session.score}
           streak={session.streak}
@@ -267,12 +347,10 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
           scorePop={scorePop}
           timePop={timePop}
           onClose={openLeave}
-          onFinish={practice ? finish : undefined}
         />
         <FeedbackToast feedback={feedback} />
         <Body
           difficulty={difficulty}
-          practice={practice}
           paused={frozen}
           correctSoFar={session.correct}
           colorHelper={colorHelper}
@@ -297,11 +375,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       <Dialog
         visible={leaving}
         title="Leave this round?"
-        message={
-          practice
-            ? "Leaving won't save this practice. Tip: tap Finish to see your results first."
-            : "This round won't be saved. You can always play again!"
-        }
+        message="This round won't be saved. You can always play again!"
         confirmLabel="Keep playing"
         onConfirm={resume}
         onDismiss={resume}

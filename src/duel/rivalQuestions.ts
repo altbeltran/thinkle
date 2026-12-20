@@ -123,12 +123,12 @@ export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar
       };
     }
     case 'reaction-rush': {
-      const ms = randInt(rng, 280, 520);
+      const stars = randInt(rng, difficulty === 'easy' ? 3 : 4, difficulty === 'hard' ? 7 : 5);
       return {
-        prompt: [{ text: 'Snap the star!' }],
-        right: { text: `${ms} ms` },
-        wrong: { text: rng() < 0.5 ? 'Too slow' : 'Tapped a decoy' },
-        spoken: 'Snap the star.',
+        prompt: [{ text: `Remember ${stars} stars` }],
+        right: { text: `Found all ${stars}` },
+        wrong: { text: rng() < 0.5 ? 'Missed one' : 'Tapped a cloud' },
+        spoken: `Remember ${stars} stars.`,
       };
     }
   }

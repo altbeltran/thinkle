@@ -27,7 +27,7 @@ import type { GameBodyProps } from '../types';
 
 type Phase = 'show' | 'input' | 'feedback';
 
-export function NumberMemoryBody({ difficulty, paused, practice, onAnswer }: GameBodyProps) {
+export function NumberMemoryBody({ difficulty, paused, onAnswer }: GameBodyProps) {
   const [length, setLength] = useState(MEMORY_START_LENGTH[difficulty]);
   const [sequence, setSequence] = useState(() => generateSequence(MEMORY_START_LENGTH[difficulty], Math.random));
   const [input, setInput] = useState('');
@@ -37,7 +37,7 @@ export function NumberMemoryBody({ difficulty, paused, practice, onAnswer }: Gam
   const keySize = short ? 'short' : compact ? 'compact' : 'normal';
   const [lastCorrect, setLastCorrect] = useState(false);
   const submitted = useRef(false);
-  const showMs = showDurationMs(length, difficulty, practice);
+  const showMs = showDurationMs(length, difficulty);
   const bar = useSharedValue(1);
 
   // Show the number, then hide it. Restarts the viewing time after a pause.

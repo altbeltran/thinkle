@@ -27,7 +27,6 @@ export interface AchievementDef {
 
 export interface AchievementContext {
   totalGames: number;
-  practiceGames: number;
   gamesTried: GameId[];
   level: number;
   dayStreak: number;
@@ -115,20 +114,21 @@ const RULES: AchievementRule[] = [
   },
   {
     id: 'reaction-350',
-    title: 'Lightning Paws',
-    description: 'Average under 350 ms in Star Snap',
+    // Id kept from the old speed badge so anyone who earned it keeps it.
+    title: 'Star Gazer',
+    description: 'Remember a 6-star pattern in Star Snap',
     icon: 'zap',
     hue: 'peach',
-    test: (c) =>
-      c.result.gameId === 'reaction-rush' && c.result.correct >= 5 && (c.result.avgReactionMs ?? Infinity) < 350,
+    test: (c) => c.result.gameId === 'reaction-rush' && (c.result.longestSequence ?? 0) >= 6,
   },
   {
+    // Kept the old 'practice' id so anyone who earned the old badge keeps it.
     id: 'practice',
-    title: 'Practice Makes Progress',
-    description: 'Finish a practice round',
+    title: 'Brave Brain',
+    description: 'Finish a Rush on Hard',
     icon: 'leaf',
     hue: 'mint',
-    test: (c) => c.practiceGames >= 1,
+    test: (c) => c.result.mode === 'rush' && c.result.difficulty === 'hard' && c.result.attempts > 0,
   },
   {
     id: 'workout',

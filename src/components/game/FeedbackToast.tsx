@@ -6,7 +6,7 @@ import { useReduceMotion } from '@/hooks/useMotion';
 import { colors, fonts, palette, radius } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
 
-export type FeedbackTone = 'correct' | 'quick' | 'gentle' | 'combo' | 'level' | 'time';
+export type FeedbackTone = 'correct' | 'quick' | 'gentle' | 'combo' | 'level' | 'time' | 'power';
 
 export interface FeedbackState {
   id: number;
@@ -21,6 +21,8 @@ const LOOK: Record<FeedbackTone, { bg: string; fg: string; icon: LucideIcon; big
   combo: { bg: palette.coral.deep, fg: '#FFFFFF', icon: Flame, big: true },
   level: { bg: palette.sky.deep, fg: '#FFFFFF', icon: Rocket, big: true },
   time: { bg: palette.mint.deep, fg: '#FFFFFF', icon: Timer, big: true },
+  // Level-reward abilities (Boost, Shield, Freeze, Calm Clock).
+  power: { bg: palette.grape.deep, fg: '#FFFFFF', icon: Sparkles, big: true },
 };
 
 /**

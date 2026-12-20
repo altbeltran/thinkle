@@ -17,14 +17,13 @@ import {
 } from '@/games/logic/numberMemory';
 import { buildSequence, generatePatternRound, type PatternKind } from '@/games/logic/patternLogic';
 import {
-  REACTION_GRID,
-  decoyChance,
-  isSuccess,
-  planReactionRound,
-  reactionBonus,
-  reactionWindow,
+  MAX_SKY_LEVEL,
+  SKY_RULES,
+  checkTap,
+  generateStarRound,
+  patternBonus,
   skyLevel,
-} from '@/games/logic/reaction';
+} from '@/games/logic/starPattern';
 import { generateStroopRound, inkLevel } from '@/games/logic/stroop';
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -270,12 +269,12 @@ describe('Digit Vault', () => {
     expect(nextLength(MEMORY_MAX_LENGTH, true, 'hard')).toBe(MEMORY_MAX_LENGTH);
   });
 
-  it('checks answers exactly and gives practice more viewing time', () => {
+  it('checks answers exactly and shows longer sequences on easier settings', () => {
     expect(checkSequence('1234', '1234')).toBe(true);
     expect(checkSequence(' 1234 ', '1234')).toBe(true);
     expect(checkSequence('1243', '1234')).toBe(false);
     expect(showDurationMs(5, 'easy')).toBeGreaterThan(showDurationMs(5, 'hard'));
-    expect(showDurationMs(5, 'medium', true)).toBeGreaterThan(showDurationMs(5, 'medium'));
+    expect(showDurationMs(7, 'medium')).toBeGreaterThan(showDurationMs(5, 'medium'));
   });
 });
 
@@ -308,82 +307,67 @@ describe('Pattern Path', () => {
 });
 
 describe('Star Snap', () => {
-  it('plans rounds inside the grid with sensible timings', () => {
-    const rng = createRng(2);
-    let prev: number | undefined;
-    for (let i = 0; i < RUNS; i++) {
-      const p = planReactionRound('hard', rng, false, prev);
-      expect(p.cell).toBeGreaterThanOrEqual(0);
-      expect(p.cell).toBeLessThan(REACTION_GRID);
-      expect(p.cell).not.toBe(prev);
-      expect(p.delayMs).toBeGreaterThanOrEqual(450);
-      expect(p.delayMs).toBeLessThanOrEqual(1600);
-      prev = p.cell;
-    }
-  });
-
-  it('never shows decoys on easy and gives practice a long window', () => {
-    const rng = createRng(6);
-    for (let i = 0; i < RUNS; i++) expect(planReactionRound('easy', rng).isDecoy).toBe(false);
-    expect(planReactionRound('hard', rng, true).windowMs).toBeGreaterThan(planReactionRound('hard', rng).windowMs);
-  });
-
-  it('speeds up and adds clouds as the player levels up', () => {
-    expect(reactionWindow('medium', false, 0)).toBe(1300);
-    expect(reactionWindow('medium', false, 10)).toBeLessThan(1300);
-    expect(reactionWindow('medium', false, 1000)).toBe(Math.round(1300 * 0.6));
-    expect(reactionWindow('medium', true, 1000)).toBe(reactionWindow('easy', true, 0));
-    expect(decoyChance('easy', 0)).toBe(0);
-    expect(decoyChance('easy', 10)).toBeGreaterThan(0);
-    expect(decoyChance('hard', 1000)).toBeLessThanOrEqual(0.4);
-  });
-
-  it('climbs sky levels the longer you keep catching stars', () => {
-    expect([0, 5, 6, 13, 22, 34, 48, 64, 500].map((n) => skyLevel('medium', n))).toEqual([1, 1, 2, 3, 4, 5, 6, 7, 7]);
-    expect(skyLevel('hard', 54)).toBe(7);
-    expect(skyLevel('easy', 54)).toBeLessThan(7);
-  });
-
-  it('fills high skies with more stars, clouds and a bigger grid', () => {
+  it('places every star and cloud on its own tile', () => {
     const rng = createRng(11);
-    for (let i = 0; i < RUNS; i++) {
-      const p = planReactionRound('hard', rng, false, undefined, 200);
-      expect(p.skyLevel).toBe(7);
-      expect(p.columns).toBe(5);
-      expect(p.fog).toBe(2);
-      const cells = [...p.stars, ...p.clouds];
-      expect(new Set(cells).size).toBe(cells.length);
-      cells.forEach((c) => expect(c).toBeLessThan(25));
-      if (!p.isDecoy) {
-        expect(p.stars).toHaveLength(5);
-        expect(p.clouds.length).toBeGreaterThanOrEqual(8);
-        // Five stars get more time than one, but each fades on its own clock:
-        // they all differ and the last one fades exactly when the sky ends.
-        expect(p.windowMs).toBeGreaterThan(reactionWindow('hard', false, 200) * 2);
-        expect(new Set(p.starLifeMs).size).toBe(5);
-        expect(Math.max(...p.starLifeMs)).toBe(p.windowMs);
-        expect(Math.min(...p.starLifeMs)).toBeLessThan(p.windowMs * 0.7);
+    for (let solved = 0; solved < 40; solved += 3) {
+      for (const d of ['easy', 'medium', 'hard'] as const) {
+        const r = generateStarRound(d, solved, rng);
+        const all = [...r.stars, ...r.clouds];
+        expect(new Set(all).size).toBe(all.length);
+        for (const c of all) {
+          expect(c).toBeGreaterThanOrEqual(0);
+          expect(c).toBeLessThan(r.columns * r.columns);
+        }
       }
     }
-    // Higher skies fade stars faster: a lone star at the top level gets less time than at the start.
-    const top = planReactionRound('medium', createRng(3), false, undefined, 30);
-    const start = planReactionRound('medium', createRng(3), false, undefined, 0);
-    expect(top.skyLevel).toBeGreaterThan(start.skyLevel);
-    expect(top.windowMs / top.stars.length).toBeLessThan(start.windowMs);
-    const easyRng = createRng(12);
-    for (let i = 0; i < RUNS; i++) {
-      expect(planReactionRound('easy', easyRng, false, undefined, 200).isDecoy).toBe(false);
-    }
   });
 
-  it('rewards faster taps and treats avoided decoys as success', () => {
-    expect(reactionBonus(200, 1300)).toBeGreaterThan(reactionBonus(900, 1300));
-    expect(reactionBonus(5000, 1300)).toBe(0);
-    expect(reactionBonus(0, 5000)).toBe(25);
-    expect(isSuccess('hit')).toBe(true);
-    expect(isSuccess('decoy-avoided')).toBe(true);
-    expect(isSuccess('missed')).toBe(false);
-    expect(isSuccess('decoy-tapped')).toBe(false);
+  it('climbs through all seven skies, faster on harder settings', () => {
+    expect(skyLevel('medium', 0)).toBe(1);
+    expect(skyLevel('medium', 500)).toBe(MAX_SKY_LEVEL);
+    expect(skyLevel('hard', 10)).toBeGreaterThan(skyLevel('easy', 10));
+    expect(SKY_RULES).toHaveLength(MAX_SKY_LEVEL);
+  });
+
+  it('gets harder: bigger skies, more stars, clouds, order and less time to look', () => {
+    const rng = createRng(5);
+    const first = generateStarRound('medium', 0, rng);
+    const top = generateStarRound('medium', 500, rng);
+    expect(first).toMatchObject({ level: 1, columns: 3, ordered: false });
+    expect(first.stars).toHaveLength(3);
+    expect(top).toMatchObject({ level: 7, columns: 5, ordered: true, fog: 2 });
+    expect(top.stars.length).toBeGreaterThan(first.stars.length);
+    expect(top.stepMs).toBeLessThan(generateStarRound('medium', 12, rng).stepMs);
+    const clouds = generateStarRound('hard', 7, rng); // sky 4 on hard
+    expect(clouds.level).toBe(4);
+    expect(clouds.clouds.length).toBeGreaterThan(0);
+    // Easy is gentler: fewer stars and longer looks at the same sky.
+    const easy = generateStarRound('easy', 500, rng);
+    const hard = generateStarRound('hard', 500, rng);
+    expect(easy.stars.length).toBeLessThan(hard.stars.length);
+    expect(easy.stepMs).toBeGreaterThan(hard.stepMs);
+  });
+
+  it('checks taps in any order, or in the shown order on ordered skies', () => {
+    const base = generateStarRound('medium', 0, createRng(2));
+    const [a, b, c] = base.stars;
+    const empty = [...Array(9).keys()].find((x) => !base.stars.includes(x))!;
+    const free = { ...base, ordered: false };
+    expect(checkTap(free, [], c)).toBe('found');
+    expect(checkTap(free, [c], c)).toBe('again');
+    expect(checkTap(free, [c, a], b)).toBe('complete');
+    expect(checkTap(free, [], empty)).toBe('miss');
+    const ordered = { ...base, ordered: true };
+    expect(checkTap(ordered, [], b)).toBe('miss');
+    expect(checkTap(ordered, [], a)).toBe('found');
+    expect(checkTap(ordered, [a, b], c)).toBe('complete');
+  });
+
+  it('pays more for bigger and trickier patterns', () => {
+    const rng = createRng(4);
+    expect(patternBonus(generateStarRound('hard', 500, rng))).toBeGreaterThan(
+      patternBonus(generateStarRound('hard', 0, rng)),
+    );
   });
 });
 

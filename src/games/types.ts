@@ -4,9 +4,10 @@ export type GameId =
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
 /**
- * Timed challenges are 30 or 60 seconds. Rush is a survival clock (see rush.ts):
- * right answers refill it and it drains faster as you level up.
- * Practice has no clock and no records.
+ * Rush is the one timed mode players can pick: a survival clock (see rush.ts) where right
+ * answers refill it, refills shrink over time, and it drains faster as you level up.
+ * timed30/timed60 and practice (no clock) are no longer offered but are kept so older saved
+ * results and personal bests still load.
  */
 export type GameMode = 'timed30' | 'timed60' | 'rush' | 'practice' | 'story' | 'duel';
 
@@ -20,7 +21,7 @@ export const MODE_DURATION_MS: Record<GameMode, number | null> = {
   timed30: 30_000,
   timed60: 60_000,
   rush: 15_000, // RUSH_START_MS
-  practice: null,
+  practice: null, // legacy
   story: null, // each story level sets its own time
   duel: null, // DUEL_TIME_MS
 };

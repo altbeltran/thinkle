@@ -10,13 +10,13 @@ import { OptionGrid, Prompt, Stage } from '../Layout';
 import type { GameBodyProps } from '../types';
 import { useChoiceRounds } from '../useChoiceRounds';
 
-export function PatternBody({ difficulty, paused, correctSoFar, onAnswer, practice }: GameBodyProps) {
+export function PatternBody({ difficulty, paused, correctSoFar, onAnswer }: GameBodyProps) {
   const { round, roundKey, answer, stateOf, answered } = useChoiceRounds(
     () => generatePatternRound(difficulty, correctSoFar, Math.random),
     onAnswer,
     paused,
-    // Leave time to read the rule — a little longer in practice.
-    { correctDelayMs: practice ? 1600 : 1000, wrongDelayMs: practice ? 2600 : 1900 },
+    // Leave time to read the rule.
+    { correctDelayMs: 1000, wrongDelayMs: 1900 },
   );
   const { items, rule } = round.prompt;
   const key = items.join(',');

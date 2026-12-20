@@ -14,6 +14,8 @@ import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { useReduceMotion } from '@/hooks/useMotion';
 import type { MonsterDef, MonsterFeature, MonsterShape } from '@/story/chapters';
 
+import { MascotHead } from './MascotHeads';
+
 /** muddled = grumpy and gray, hit = just took a hit, freed = the fog is gone and they're happy. */
 export type MonsterMood = 'muddled' | 'hit' | 'freed';
 
@@ -650,6 +652,14 @@ function Sparkles() {
 /** Original Thinkle creature art: every monster has its own silhouette, eyes and extras. */
 function MonsterArt({ monster, mood, friendly }: { monster: MonsterDef; mood: MonsterMood; friendly: boolean }) {
   const happy = mood === 'freed' || friendly;
+  if (monster.head) {
+    return (
+      <G>
+        {happy ? <Sparkles /> : <Fog />}
+        <MascotHead kind={monster.head} mood={mood === 'hit' ? 'hit' : happy ? 'freed' : 'muddled'} />
+      </G>
+    );
+  }
   const fill = happy ? monster.freed : monster.muddled;
   const spec = SPECS[monster.shape];
   const features = monster.features ?? [];

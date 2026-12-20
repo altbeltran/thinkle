@@ -3,7 +3,7 @@
 **Play. Think. Discover.** — a bright, friendly brain-games app by **Momentra Labs**.
 
 Thinkle is a collection of short, playful brain games for phones. Players train colors, focus, math, memory,
-logic and speed with Mo — a pink brain mascot — through quick timed rounds, a story adventure and friendly
+and logic with Mo — a pink brain mascot — through quick timed rounds, a story adventure and friendly
 duels against rival bots. It works fully offline: no accounts, no chat, no ads and no data leaves the device.
 
 Built with **React Native + Expo + TypeScript** and **Expo Router**.
@@ -28,9 +28,9 @@ Built with **React Native + Expo + TypeScript** and **Expo Router**.
 
 ## Features
 
-- **7 brain games** across six skills: Colors, Focus, Math, Memory, Logic and Speed.
-- **Game modes:** 30-second and 60-second rounds, **Rush** (a survival clock that refills on right answers)
-  and **Practice** (no clock, no pressure).
+- **7 brain games** across five skills: Colors, Focus, Math, Memory and Logic.
+- **Rush:** every game is played against a survival clock that refills on right answers. Refills shrink as
+  you go and difficulty sets how generous they are, so every round eventually ends.
 - **Story mode — "Clear the Muddle":** 5 lands, 25 levels and 75 stars. Free grumpy monsters from a gray fog
   called the Muddle, with a boss at the end of every land.
 - **Duels vs bots:** race a rival bot in the same game. You can watch the bot think and answer its own
@@ -44,23 +44,22 @@ Built with **React Native + Expo + TypeScript** and **Expo Router**.
 
 ## The games
 
-| Game | Skill | How it plays | How it gets harder |
-| --- | --- | --- | --- |
-| **Hue Hunt** | Colors | Spot the right color. | More colors and faster rounds. |
-| **Ink Trick** | Focus | A color word printed in a different ink — name the ink, not the word. | Six **ink levels**: Classic → Sneaky dots (answer dots lie) → Flip! (name the word) → Paint splash (name the paint) → Double trouble (top/bottom word) → Ink storm (all mixed, 5 answers). |
-| **Sum Sprint** | Math | Quick sums against the clock. | Bigger numbers and harder operations. |
-| **Rainbow Math** | Math | Solve the sum shown in the right color. | More colors and tougher sums. |
-| **Digit Vault** | Memory | Remember a number, then type it back. | Longer numbers. |
-| **Pattern Path** | Logic | Find the missing number in a pattern. | Trickier sequences. |
-| **Star Snap** | Speed | Tap the stars as fast as you can — leave sleepy clouds alone! | Seven **sky levels**: up to a 5×5 sky with 5 stars, 10 clouds and drifting fog. Stars fade one by one, faster at every level. |
+| Game             | Skill  | How it plays                                                          | How it gets harder                                                                                                                                                                         |
+| ---------------- | ------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Hue Hunt**     | Colors | Spot the right color.                                                 | More colors and faster rounds.                                                                                                                                                             |
+| **Ink Trick**    | Focus  | A color word printed in a different ink — name the ink, not the word. | Six **ink levels**: Classic → Sneaky dots (answer dots lie) → Flip! (name the word) → Paint splash (name the paint) → Double trouble (top/bottom word) → Ink storm (all mixed, 5 answers). |
+| **Sum Sprint**   | Math   | Quick sums against the clock.                                         | Bigger numbers and harder operations.                                                                                                                                                      |
+| **Rainbow Math** | Math   | Solve the sum shown in the right color.                               | More colors and tougher sums.                                                                                                                                                              |
+| **Digit Vault**  | Memory | Remember a number, then type it back.                                 | Longer numbers.                                                                                                                                                                            |
+| **Pattern Path** | Logic  | Find the missing number in a pattern.                                 | Trickier sequences.                                                                                                                                                                        |
+| **Star Snap**    | Memory | Stars light up, then hide — tap every tile where a star was.          | Seven **sky levels**: bigger skies (up to 5×5) and more stars, decoy clouds, stars you must tap back in order, drifting fog, and less time to look.                                        |
 
 Mistakes are never shamed: wrong answers get a gentle wobble, the right answer is shown, and the game moves on.
 
 ## Play modes
 
-- **30s / 60s** — classic timed rounds. Keeping a streak earns extra seconds.
-- **Rush** — start with 15 seconds; every right answer adds time back, but the clock drains faster as you level up.
-- **Practice** — no clock and no records; finish whenever you like.
+- **Rush** — start with 15 seconds; every right answer adds time back, but each refill is a little smaller
+  and the clock drains faster as you level up.
 - **Story** — each level is a battle against a Muddled monster with its own goal and timer.
 - **Duel** — a 75-second race against a rival bot. Rivals: **Smudge** (Rookie), **Splish** (Speedy),
   **Echo** (Sharp) and **Count Jumble** (Champion), unlocked one after another.
@@ -81,7 +80,7 @@ Smudge, Grizzle the Gray, Splish, Tally, Count Jumble, Fogwing, Nod, Snorvel, Gl
 - **XP and levels** with friendly level titles.
 - **Day streaks** (can be hidden in Settings — nothing is lost).
 - **16 badges** — tap one on the Progress screen to see how to earn it.
-- **Personal bests** per game for 30s, 60s and Rush.
+- **Personal bests** per game in Rush.
 - **Weekly XP chart** and recent game history.
 
 ## Safety, privacy and accessibility
@@ -100,18 +99,18 @@ Thinkle was designed to be safe for all ages:
 
 ## Tech stack
 
-| Area | Choice |
-| --- | --- |
-| Framework | [Expo](https://expo.dev) SDK 58, React Native 0.88, React 19 (React Compiler enabled) |
-| Language | TypeScript |
-| Navigation | [Expo Router](https://docs.expo.dev/router/introduction/) (file-based, typed routes) |
-| State | [Zustand](https://github.com/pmndrs/zustand) with AsyncStorage persistence |
-| Animation | React Native Reanimated 4 |
-| Graphics | react-native-svg (mascot, monsters, game art), lucide-react-native icons |
-| Audio / haptics | expo-audio, expo-haptics |
-| Fonts | Nunito (via @expo-google-fonts) |
-| Testing | Jest (jest-expo) |
-| Builds | EAS Build |
+| Area            | Choice                                                                                |
+| --------------- | ------------------------------------------------------------------------------------- |
+| Framework       | [Expo](https://expo.dev) SDK 58, React Native 0.88, React 19 (React Compiler enabled) |
+| Language        | TypeScript                                                                            |
+| Navigation      | [Expo Router](https://docs.expo.dev/router/introduction/) (file-based, typed routes)  |
+| State           | [Zustand](https://github.com/pmndrs/zustand) with AsyncStorage persistence            |
+| Animation       | React Native Reanimated 4                                                             |
+| Graphics        | react-native-svg (mascot, monsters, game art), lucide-react-native icons              |
+| Audio / haptics | expo-audio, expo-haptics                                                              |
+| Fonts           | Nunito (via @expo-google-fonts)                                                       |
+| Testing         | Jest (jest-expo)                                                                      |
+| Builds          | EAS Build                                                                             |
 
 ## Project structure
 
@@ -165,13 +164,13 @@ Android emulator / iOS simulator.
 
 ## Scripts and quality checks
 
-| Command | What it does |
-| --- | --- |
-| `npm start` | Start the Expo dev server |
-| `npm run web` / `android` / `ios` | Start on a specific platform |
-| `npm test` | Run the Jest test suite |
-| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
-| `npm run lint` | ESLint via `expo lint` |
+| Command                           | What it does                      |
+| --------------------------------- | --------------------------------- |
+| `npm start`                       | Start the Expo dev server         |
+| `npm run web` / `android` / `ios` | Start on a specific platform      |
+| `npm test`                        | Run the Jest test suite           |
+| `npm run typecheck`               | TypeScript check (`tsc --noEmit`) |
+| `npm run lint`                    | ESLint via `expo lint`            |
 
 Run typecheck, lint and tests before shipping a change.
 
@@ -194,15 +193,15 @@ App identifiers: `com.momentralabs.thinkle` (Android package and iOS bundle ID).
 
 ## Design system
 
-| Token | Color |
-| --- | --- |
-| Lavender | `#A78BFA` |
-| Sky | `#60A5FA` |
-| Mint | `#6EE7B7` |
-| Sunshine | `#FCD34D` |
-| Coral | `#FB7185` |
+| Token      | Color     |
+| ---------- | --------- |
+| Lavender   | `#A78BFA` |
+| Sky        | `#60A5FA` |
+| Mint       | `#6EE7B7` |
+| Sunshine   | `#FCD34D` |
+| Coral      | `#FB7185` |
 | Background | `#FFFDF8` |
-| Text | `#303047` |
+| Text       | `#303047` |
 
 Rounded, chunky shapes, soft tinted cards and a light, cheerful tone throughout. All tokens live in
 `src/theme/tokens.ts`.

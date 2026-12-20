@@ -14,7 +14,7 @@ import { dailyChallenge, dailyWorkout, dateKey } from '@/progression/daily';
 import { useProgress } from '@/store/progress';
 import { colors, fonts, palette, radius, spacing, tabBarSpace } from '@/theme/tokens';
 
-const FILTERS: ('All' | Skill)[] = ['All', 'Colors', 'Focus', 'Math', 'Memory', 'Logic', 'Speed'];
+const FILTERS: ('All' | Skill)[] = ['All', 'Colors', 'Focus', 'Math', 'Memory', 'Logic'];
 
 export default function Games() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');

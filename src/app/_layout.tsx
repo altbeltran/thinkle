@@ -46,6 +46,7 @@ export default function RootLayout() {
         <Stack.Screen name="battle/[level]" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="victory" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="rivals" />
+        <Stack.Screen name="rewards" />
         <Stack.Screen name="duel/[rival]" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="duel-result" options={{ gestureEnabled: false, animation: 'fade' }} />
       </Stack>

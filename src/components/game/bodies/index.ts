@@ -7,7 +7,7 @@ import { ColorMatchBody } from './ColorMatchBody';
 import { MathRushBody } from './MathRushBody';
 import { NumberMemoryBody } from './NumberMemoryBody';
 import { PatternBody } from './PatternBody';
-import { ReactionBody } from './ReactionBody';
+import { StarSnapBody } from './StarSnapBody';
 import { StroopBody } from './StroopBody';
 
 /** The play area for each game, shared by free play, story battles and duels. */
@@ -18,5 +18,5 @@ export const GAME_BODIES: Record<GameId, ComponentType<GameBodyProps>> = {
   'color-math': ColorMathBody,
   'number-memory': NumberMemoryBody,
   'pattern-logic': PatternBody,
-  'reaction-rush': ReactionBody,
+  'reaction-rush': StarSnapBody,
 };

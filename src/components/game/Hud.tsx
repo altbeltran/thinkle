@@ -1,6 +1,6 @@
-import { Flag, Flame, Star, Timer, X, Zap } from 'lucide-react-native';
+import { Flame, Snowflake, Star, Timer, X, Zap } from 'lucide-react-native';
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -35,8 +35,11 @@ export interface HudProps {
   timePop: HudPop | null;
   /** Rush mode: how fast the clock drains. A badge shows once it's above 1×. */
   rate?: number;
+  /** Rush: the clock is stopped by Freeze. */
+  frozen?: boolean;
+  /** Ability buttons shown beside the time bar (Rush rounds). */
+  abilities?: React.ReactNode;
   onClose: () => void;
-  onFinish?: () => void;
 }
 
 const COMBO_COLORS: Record<number, string> = {
@@ -56,11 +59,11 @@ export function Hud({
   scorePop,
   timePop,
   rate = 1,
+  frozen = false,
+  abilities,
   onClose,
-  onFinish,
 }: HudProps) {
   const reduceMotion = useReduceMotion();
-  const narrow = useWindowDimensions().width < 400;
   const timed = remainingMs !== null && durationMs !== null;
   const low = timed && remainingMs <= 5000;
   const secondsLeft = timed ? Math.ceil(remainingMs / 1000) : 0;
@@ -105,10 +108,14 @@ export function Hud({
             accessible
             accessibilityLabel={
               timed
-                ? `${secondsLeft} seconds left${rate > 1 ? `, clock speed ${formatRate(rate)}` : ''}`
-                : `Practice mode, ${Math.floor(elapsedMs / 1000)} seconds played`
+                ? `${secondsLeft} seconds left${frozen ? ', clock frozen' : ''}${rate > 1 ? `, clock speed ${formatRate(rate)}` : ''}`
+                : `${Math.floor(elapsedMs / 1000)} seconds played`
             }>
-            <Timer size={18} color={low ? palette.peach.deep : colors.textMuted} strokeWidth={2.6} />
+            {frozen ? (
+              <Snowflake size={18} color={palette.sky.deep} strokeWidth={2.6} />
+            ) : (
+              <Timer size={18} color={low ? palette.peach.deep : colors.textMuted} strokeWidth={2.6} />
+            )}
             <AppText
               variant="subheading"
               color={low ? palette.peach.deep : colors.text}
@@ -169,36 +176,20 @@ export function Hud({
             <FloatAway key={scorePop.id} text={scorePop.text} color={palette.sunshine.deep} />
           ) : null}
         </View>
-
-        {onFinish ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Finish practice and see results"
-            onPress={onFinish}
-            hitSlop={4}
-            style={({ pressed }) => [
-              styles.finish,
-              narrow && styles.finishRound,
-              { backgroundColor: palette[hue].deep },
-              pressed && { opacity: 0.8 },
-            ]}>
-            <Flag size={18} color="#FFFFFF" strokeWidth={2.8} />
-            {narrow ? null : (
-              <AppText variant="label" color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
-                Done
-              </AppText>
-            )}
-          </Pressable>
-        ) : null}
       </View>
       {timed ? (
-        <ProgressBar
-          value={remainingMs / durationMs}
-          hue={low ? 'peach' : hue}
-          height={10}
-          label="Time left"
-          animate={false}
-        />
+        <View style={styles.barRow}>
+          <View style={{ flex: 1 }}>
+            <ProgressBar
+              value={Math.min(1, remainingMs / durationMs)}
+              hue={frozen ? 'sky' : low ? 'peach' : hue}
+              height={10}
+              label={frozen ? 'Time left, frozen' : 'Time left'}
+              animate={false}
+            />
+          </View>
+          {abilities}
+        </View>
       ) : null}
     </View>
   );
@@ -232,6 +223,7 @@ export function FloatAway({ text, color }: { text: string; color: string }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   divider: { width: 1.5, height: 18, backgroundColor: palette.sunshine.base, marginHorizontal: 2 },
   iconBtn: {
     width: 48,
@@ -275,14 +267,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   float: { position: 'absolute', bottom: '100%', left: -20, right: -20, alignItems: 'center' },
-  finish: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-  },
-  // On narrow phones the score pill can get wide, so Done shrinks to a round flag.
-  finishRound: { width: 44, paddingHorizontal: 0, justifyContent: 'center' },
 });

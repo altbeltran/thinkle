@@ -196,7 +196,6 @@ export function applySession(
   const unlocked = newlyUnlocked(
     {
       totalGames: next.totalGames,
-      practiceGames: next.practiceGames,
       gamesTried: Object.keys(next.stats) as GameId[],
       level: levelAfter,
       dayStreak: streak.current,

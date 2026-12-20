@@ -30,12 +30,12 @@ const SLIDES: Slide[] = [
   {
     mood: 'curious',
     title: '7 playful brain games',
-    body: 'Colors, focus, math, memory, logic and speed. Every game explains itself before you start.',
+    body: 'Colors, focus, math, memory and logic. Every game explains itself before you start.',
   },
   {
     mood: 'encouraging',
     title: 'Grow at your own pace',
-    body: 'Earn XP, level up and collect badges. Practice mode has no clock, and missing a day is totally fine.',
+    body: 'Earn XP, level up and collect badges. Missing a day is totally fine.',
   },
 ];
 

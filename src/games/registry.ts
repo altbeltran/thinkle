@@ -1,7 +1,7 @@
 import type { Hue } from '@/theme/tokens';
 import type { GameId } from './types';
 
-export type Skill = 'Colors' | 'Focus' | 'Math' | 'Memory' | 'Logic' | 'Speed';
+export type Skill = 'Colors' | 'Focus' | 'Math' | 'Memory' | 'Logic';
 
 export interface GameDefinition {
   id: GameId;
@@ -92,13 +92,13 @@ export const GAMES: readonly GameDefinition[] = [
   {
     id: 'reaction-rush',
     name: 'Star Snap',
-    tagline: 'Tap the star, fast!',
-    skill: 'Speed',
+    tagline: 'Remember where the stars shine',
+    skill: 'Memory',
     hue: 'peach',
     howToPlay: [
-      'Wait for a star to pop up on the grid.',
-      'Tap it as fast as you can.',
-      'On Medium and Hard, leave the sleepy clouds alone!',
+      'Stars light up in the sky, then hide.',
+      'Tap every tile where a star was.',
+      'Higher skies add decoy clouds, stars you must tap in order, and drifting fog!',
     ],
   },
 ];

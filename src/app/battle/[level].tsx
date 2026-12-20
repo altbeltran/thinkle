@@ -319,7 +319,6 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
         <Body
           key={gameId}
           difficulty={level.difficulty}
-          practice={false}
           paused={frozen}
           correctSoFar={session.correct}
           colorHelper={colorHelper}

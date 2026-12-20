@@ -7,7 +7,7 @@
  * follows the rate; "real time" (realElapsedMs) is what actually passed.
  */
 export interface TimerState {
-  /** `null` = count-up clock with no limit (practice mode). */
+  /** `null` = count-up clock with no limit. */
   durationMs: number | null;
   /** Clock time accumulated before the current running segment. */
   accumulatedMs: number;
@@ -55,7 +55,7 @@ export function setTimerRate(timer: TimerState, rate: number, now: number): Time
 }
 
 /**
- * Adds time to a timed clock. Count-up (practice) clocks are unchanged. With
+ * Adds time to a timed clock. Count-up clocks are unchanged. With
  * `maxRemainingMs`, the clock is only topped up to that much time left.
  */
 export function extendTimer(timer: TimerState, extraMs: number, now = 0, maxRemainingMs?: number): TimerState {

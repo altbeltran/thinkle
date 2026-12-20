@@ -33,9 +33,28 @@ export type MonsterShape =
 /** Extras drawn on top of the body. */
 export type MonsterFeature = 'sprout' | 'curlyHorns' | 'horns' | 'fins' | 'antenna' | 'crown' | 'monocle' | 'nightcap';
 
+/** Original cartoon-mascot head drawn for each monster (see components/story/MascotHeads). */
+export type MonsterHead =
+  | 'raccoon'
+  | 'octopus'
+  | 'bear'
+  | 'frog'
+  | 'bee'
+  | 'lion'
+  | 'bat'
+  | 'axolotl'
+  | 'owl'
+  | 'penguin'
+  | 'sloth'
+  | 'yak'
+  | 'cat'
+  | 'dragon';
+
 export interface MonsterDef {
   id: string;
   name: string;
+  /** Mascot head art. When set it replaces the older body-shape art. */
+  head?: MonsterHead;
   shape: MonsterShape;
   /** 1 = big single eye, 3 = a third eye on the forehead. Default 2. */
   eyes?: 1 | 2 | 3;
@@ -84,6 +103,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 1 · Rainbow Meadow
   smudge: {
     id: 'smudge',
+    head: 'raccoon',
     name: 'Smudge',
     shape: 'blob',
     features: ['sprout'],
@@ -91,9 +111,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
     freed: '#FF9EB5',
     accent: '#6E6A86',
   },
-  inkling: { id: 'inkling', name: 'Inkling', shape: 'squid', muddled: '#8E8AA8', freed: '#B794FF', accent: '#5F5A7E' },
+  inkling: {
+    id: 'inkling',
+    head: 'octopus',
+    name: 'Inkling',
+    shape: 'squid',
+    muddled: '#8E8AA8',
+    freed: '#B794FF',
+    accent: '#5F5A7E',
+  },
   grizzle: {
     id: 'grizzle',
+    head: 'bear',
     name: 'Grizzle the Gray',
     shape: 'puff',
     features: ['curlyHorns'],
@@ -104,6 +133,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 2 · Number Falls
   splash: {
     id: 'splash',
+    head: 'frog',
     name: 'Splish',
     shape: 'drop',
     features: ['fins'],
@@ -113,6 +143,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   tally: {
     id: 'tally',
+    head: 'bee',
     name: 'Tally',
     shape: 'cube',
     features: ['antenna'],
@@ -122,6 +153,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   jumble: {
     id: 'jumble',
+    head: 'lion',
     name: 'Count Jumble',
     shape: 'king',
     features: ['crown', 'monocle'],
@@ -130,10 +162,28 @@ export const MONSTERS: Record<string, MonsterDef> = {
     accent: '#59547D',
   },
   // Land 3 · Echo Caves
-  echo: { id: 'echo', name: 'Echo', shape: 'bat', muddled: '#8FA59D', freed: '#6EE7B7', accent: '#5D7068' },
-  drip: { id: 'drip', name: 'Drip', shape: 'slime', eyes: 1, muddled: '#93A3A0', freed: '#8EE8D8', accent: '#5F6F6C' },
+  echo: {
+    id: 'echo',
+    head: 'bat',
+    name: 'Echo',
+    shape: 'bat',
+    muddled: '#8FA59D',
+    freed: '#6EE7B7',
+    accent: '#5D7068',
+  },
+  drip: {
+    id: 'drip',
+    head: 'axolotl',
+    name: 'Drip',
+    shape: 'slime',
+    eyes: 1,
+    muddled: '#93A3A0',
+    freed: '#8EE8D8',
+    accent: '#5F6F6C',
+  },
   fogwing: {
     id: 'fogwing',
+    head: 'owl',
     name: 'Fogwing',
     shape: 'moth',
     eyes: 3,
@@ -142,9 +192,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
     accent: '#525C66',
   },
   // Land 4 · Starlight Peaks
-  flurry: { id: 'flurry', name: 'Flurry', shape: 'spiky', muddled: '#A9ADBF', freed: '#FFE08A', accent: '#717589' },
+  flurry: {
+    id: 'flurry',
+    head: 'penguin',
+    name: 'Flurry',
+    shape: 'spiky',
+    muddled: '#A9ADBF',
+    freed: '#FFE08A',
+    accent: '#717589',
+  },
   nod: {
     id: 'nod',
+    head: 'sloth',
     name: 'Nod',
     shape: 'bean',
     features: ['nightcap'],
@@ -154,6 +213,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   snorvel: {
     id: 'snorvel',
+    head: 'yak',
     name: 'Snorvel',
     shape: 'yeti',
     features: ['horns'],
@@ -164,6 +224,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 5 · Muddle Castle
   gloom: {
     id: 'gloom',
+    head: 'cat',
     name: 'Gloomlet',
     shape: 'ghost',
     muddled: '#7E7A96',
@@ -172,6 +233,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   muddle: {
     id: 'muddle',
+    head: 'dragon',
     name: 'The Great Muddle',
     shape: 'storm',
     eyes: 3,
@@ -493,7 +555,7 @@ export const CHAPTERS: Chapter[] = [
     blurb: 'Sleepy clouds cover the mountain stars.',
     intro: [
       { who: 'mo', text: 'Brrr! The Muddle blew sleepy clouds over the mountain stars.' },
-      { who: 'mo', text: 'Quick reflexes wake the stars up. Tap fast — but never tap a cloud!' },
+      { who: 'mo', text: 'Sharp memories wake the stars up. Remember where each star shines — never a cloud!' },
     ],
     levels: [
       level({
@@ -504,14 +566,14 @@ export const CHAPTERS: Chapter[] = [
         monsterId: 'flurry',
         games: ['reaction-rush'],
         difficulty: 'easy',
-        hp: 12,
-        timeMs: 40_000,
+        hp: 6,
+        timeMs: 70_000,
         intro: [
-          { who: 'monster', text: 'Whoosh! I hide the stars before you can see them!' },
-          { who: 'mo', text: 'We’re quicker than a whoosh. Tap every star!' },
+          { who: 'monster', text: 'Whoosh! I hide the stars the moment you see them!' },
+          { who: 'mo', text: 'Then we’ll remember where they were. Every single one!' },
         ],
-        win: 'You’re so fast! I’m bright and sparkly again!',
-        lose: 'Whoosh! Too quick for you this time!',
+        win: 'You remembered them all! I’m bright and sparkly again!',
+        lose: 'Whoosh! The stars slipped away this time!',
       }),
       level({
         id: 'peaks-2',
@@ -538,11 +600,11 @@ export const CHAPTERS: Chapter[] = [
         monsterId: 'flurry',
         games: ['reaction-rush'],
         difficulty: 'medium',
-        hp: 16,
-        timeMs: 50_000,
+        hp: 8,
+        timeMs: 90_000,
         intro: [
-          { who: 'monster', text: 'Now with sleepy clouds! Tap one and — yawn — no hit!' },
-          { who: 'mo', text: 'Stars only. Leave the clouds alone!' },
+          { who: 'monster', text: 'Now with sleepy clouds! Remember a cloud and — yawn — no hit!' },
+          { who: 'mo', text: 'Stars only. Forget the clouds!' },
         ],
         win: 'No cloud could fool you!',
         lose: 'A blizzard of clouds! Try again?',
@@ -573,8 +635,8 @@ export const CHAPTERS: Chapter[] = [
         monsterId: 'snorvel',
         games: ['reaction-rush', 'stroop'],
         difficulty: 'hard',
-        hp: 22,
-        timeMs: 70_000,
+        hp: 18,
+        timeMs: 100_000,
         intro: [
           { who: 'monster', text: 'SNOOOORE! Who dares wake Snorvel, keeper of the sleepy clouds?' },
           { who: 'mo', text: 'We do! The stars need to shine again!' },
@@ -674,10 +736,10 @@ export const CHAPTERS: Chapter[] = [
         games: ['color-match', 'math-rush', 'stroop', 'reaction-rush'],
         difficulty: 'hard',
         hp: 28,
-        timeMs: 110_000,
+        timeMs: 125_000,
         intro: [
           { who: 'monster', text: 'So. You cleared my fog from the whole kingdom.' },
-          { who: 'monster', text: 'But I am THE GREAT MUDDLE. Colors, numbers, tricks and speed — I have them all!' },
+          { who: 'monster', text: 'But I am THE GREAT MUDDLE. Colors, numbers, tricks and stars — I have them all!' },
           { who: 'mo', text: 'And we beat every one of them. Together, one last time!' },
         ],
         win: 'The fog… is gone? I feel… clear. And happy. Can we be friends?',

@@ -1,18 +1,38 @@
-import type { GameId } from './types';
+import type { Difficulty, GameId } from './types';
 
 /**
- * Rush mode: a survival clock.
+ * Rush mode: a survival clock — the one timed mode for every game.
  *  - You start with RUSH_START_MS on the clock.
- *  - Every right answer refills some time (more for games whose answers take longer),
- *    but the clock never holds more than RUSH_MAX_MS, so time can't be banked forever.
+ *  - Every right answer refills some time (more for games whose answers take longer)…
+ *  - …but refills SHRINK as you go: 10% smaller every RUSH_SHRINK_EVERY right answers, down to
+ *    RUSH_MIN_REFILL_SHARE of the original. Together with the faster drain, every run ends eventually.
+ *  - Harder difficulties refill less and hold less time (see RUSH_DIFFICULTY).
  *  - Each in-round level makes the clock drain faster.
  *  - Wrong answers cost nothing extra — the clock simply keeps running.
  *  - The round ends when the clock reaches zero.
  */
 export const RUSH_START_MS = 15_000;
-export const RUSH_MAX_MS = 20_000;
 
-/** Time refilled per right answer, tuned to how long a typical answer takes in each game. */
+/** Per-difficulty tuning: how generous each refill is, and the most time the clock can hold. */
+export const RUSH_DIFFICULTY: Record<Difficulty, { refill: number; maxMs: number }> = {
+  easy: { refill: 1.15, maxMs: 20_000 },
+  medium: { refill: 1, maxMs: 18_000 },
+  hard: { refill: 0.85, maxMs: 15_000 },
+};
+
+/** The most time the clock can hold on the easiest setting (used for the HUD ring). */
+export const RUSH_MAX_MS = RUSH_DIFFICULTY.easy.maxMs;
+
+export function rushMaxMs(difficulty: Difficulty): number {
+  return RUSH_DIFFICULTY[difficulty].maxMs;
+}
+
+/** Refills get 10% smaller every this many right answers… */
+export const RUSH_SHRINK_EVERY = 5;
+/** …but never below this share of the starting refill. */
+export const RUSH_MIN_REFILL_SHARE = 0.3;
+
+/** Time refilled per right answer at the start of a run, tuned to how long a typical answer takes. */
 export const RUSH_REFILL_MS: Record<GameId, number> = {
   'color-match': 1800,
   stroop: 2000,
@@ -20,13 +40,32 @@ export const RUSH_REFILL_MS: Record<GameId, number> = {
   'color-math': 3800,
   'number-memory': 0, // depends on the number's length, see rushRefillMs
   'pattern-logic': 4200,
-  'reaction-rush': 2200,
+  'reaction-rush': 0, // depends on how many stars, see rushRefillMs
 };
 
-/** Longer numbers take longer to watch and type, so Digit Vault refills by length. */
-export function rushRefillMs(gameId: GameId, sequenceLength?: number): number {
-  if (gameId === 'number-memory') return 2500 + 900 * Math.max(3, sequenceLength ?? 3);
-  return RUSH_REFILL_MS[gameId];
+/** Share of the full refill still given after `correctSoFar` right answers: 1, 0.9, 0.81… ≥ 0.3. */
+export function rushRefillShare(correctSoFar: number, floor = RUSH_MIN_REFILL_SHARE): number {
+  const steps = Math.floor(Math.max(0, correctSoFar) / RUSH_SHRINK_EVERY);
+  return Math.max(floor, Math.round(0.9 ** steps * 100) / 100);
+}
+
+/**
+ * Time refilled for the next right answer. Longer numbers take longer to watch and type,
+ * so Digit Vault refills by length; Star Snap refills by how many stars were in the pattern. `correctSoFar` counts right answers before this one.
+ */
+export function rushRefillMs(
+  gameId: GameId,
+  opts: { sequenceLength?: number; correctSoFar?: number; difficulty?: Difficulty; floor?: number } = {},
+): number {
+  const size = Math.max(3, opts.sequenceLength ?? 3);
+  const base =
+    gameId === 'number-memory'
+      ? 2500 + 900 * size
+      : gameId === 'reaction-rush'
+        ? 1500 + 800 * size
+        : RUSH_REFILL_MS[gameId];
+  const tune = RUSH_DIFFICULTY[opts.difficulty ?? 'medium'].refill;
+  return Math.round((base * tune * rushRefillShare(opts.correctSoFar ?? 0, opts.floor)) / 100) * 100;
 }
 
 /** The clock gets 12% faster every this many right answers… */

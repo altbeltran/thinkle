@@ -1,4 +1,4 @@
-import { ChevronLeft, Lightbulb, Play, Trophy } from 'lucide-react-native';
+import { ChevronLeft, Lightbulb, Play, Sparkles, Trophy } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,6 +6,8 @@ import type { GameDefinition } from '@/games/registry';
 import { RUSH_START_MS } from '@/games/rush';
 import { isRecordMode, type Difficulty, type GameMode } from '@/games/types';
 import { goHome } from '@/lib/navigation';
+import { LEVEL_REWARDS } from '@/progression/abilities';
+import { levelFromXp } from '@/progression/levels';
 import { useProgress } from '@/store/progress';
 import { colors, fonts, palette, radius, shadows, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
@@ -15,17 +17,29 @@ import { Screen } from '../ui/Screen';
 import { Segmented } from '../ui/Segmented';
 import { GameArt } from './GameArt';
 
+const RUSH_DIFFICULTY_NOTE: Record<Difficulty, string> = {
+  easy: 'Easy gives the biggest refills.',
+  medium: 'Medium refills a bit less.',
+  hard: 'Hard refills the least and holds the least time.',
+};
+
 export interface GameIntroProps {
   game: GameDefinition;
   mode: GameMode;
   difficulty: Difficulty;
-  onModeChange: (m: GameMode) => void;
   onDifficultyChange: (d: Difficulty) => void;
   onStart: () => void;
 }
 
-export function GameIntro({ game, mode, difficulty, onModeChange, onDifficultyChange, onStart }: GameIntroProps) {
+export function GameIntro({ game, mode, difficulty, onDifficultyChange, onStart }: GameIntroProps) {
   const stats = useProgress((s) => s.stats[game.id]);
+  const xp = useProgress((s) => s.xp);
+  // Latest version of each ability you own (an upgrade replaces the original's name).
+  const owned = Object.values(
+    Object.fromEntries(
+      LEVEL_REWARDS.filter((r) => r.level <= levelFromXp(xp).level).map((r) => [r.ability, r] as const),
+    ),
+  );
   const hue = palette[game.hue];
   const best = isRecordMode(mode) ? (stats?.bestScore[mode] ?? 0) : null;
 
@@ -90,28 +104,21 @@ export function GameIntro({ game, mode, difficulty, onModeChange, onDifficultyCh
 
       <Card style={{ gap: spacing.md }}>
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="label">Round</AppText>
-          <Segmented<GameMode>
-            label="Round length"
-            value={mode}
-            onChange={onModeChange}
-            hue={game.hue}
-            options={[
-              { value: 'timed30', label: '30 sec' },
-              { value: 'timed60', label: '60 sec' },
-              { value: 'rush', label: 'Rush', hint: 'refills' },
-              { value: 'practice', label: 'Practice', hint: 'no clock' },
-            ]}
-          />
-          {mode === 'rush' ? (
-            <AppText variant="caption" color={colors.textMuted}>
-              {`Start with ${RUSH_START_MS / 1000} seconds. Every right answer adds time back, but the clock drains faster each time you level up. How long can you last?`}
-            </AppText>
-          ) : null}
-          {mode === 'practice' ? (
-            <AppText variant="caption" color={colors.textMuted}>
-              Practice has no timer and no records — take your time and learn. Tap Finish whenever you like.
-            </AppText>
+          <AppText variant="label">Rush</AppText>
+          <AppText variant="caption" color={colors.textMuted}>
+            {`Start with ${RUSH_START_MS / 1000} seconds. Right answers add time back, but each refill is a little smaller than the last, and the clock speeds up as you level up. ${RUSH_DIFFICULTY_NOTE[difficulty]} How long can you last?`}
+          </AppText>
+          {owned.length > 0 ? (
+            <Pressable
+              onPress={() => router.push('/rewards')}
+              accessibilityRole="button"
+              accessibilityLabel={`Your abilities: ${owned.map((r) => r.title).join(', ')}. See all level rewards.`}
+              style={[styles.abilities, { backgroundColor: palette.grape.soft }]}>
+              <Sparkles size={16} color={palette.grape.deep} />
+              <AppText variant="caption" color={palette.grape.deep} style={{ flex: 1, fontFamily: fonts.bold }}>
+                {`Your abilities: ${owned.map((r) => r.title).join(' · ')}`}
+              </AppText>
+            </Pressable>
           ) : null}
         </View>
         <View style={{ gap: spacing.xs }}>
@@ -142,6 +149,13 @@ export function GameIntro({ game, mode, difficulty, onModeChange, onDifficultyCh
 }
 
 const styles = StyleSheet.create({
+  abilities: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: spacing.xs,
+    borderRadius: radius.md,
+  },
   back: {
     width: 48,
     height: 48,

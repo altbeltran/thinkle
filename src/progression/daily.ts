@@ -58,44 +58,43 @@ interface ChallengeTemplate {
 /** Targets tuned to be reachable on Easy with a little effort. */
 const TEMPLATES: Record<GameId, ChallengeTemplate[]> = {
   'color-match': [
-    { metric: 'correct', mode: 'timed30', target: 12 },
-    { metric: 'streak', mode: 'timed60', target: 10 },
+    { metric: 'correct', mode: 'rush', target: 12 },
+    { metric: 'streak', mode: 'rush', target: 10 },
   ],
   stroop: [
-    { metric: 'correct', mode: 'timed60', target: 15 },
-    { metric: 'streak', mode: 'timed30', target: 6 },
+    { metric: 'correct', mode: 'rush', target: 15 },
+    { metric: 'streak', mode: 'rush', target: 6 },
   ],
   'math-rush': [
-    { metric: 'correct', mode: 'timed60', target: 15 },
-    { metric: 'score', mode: 'timed30', target: 150 },
+    { metric: 'correct', mode: 'rush', target: 15 },
+    { metric: 'score', mode: 'rush', target: 150 },
   ],
   'color-math': [
-    { metric: 'correct', mode: 'timed60', target: 10 },
-    { metric: 'streak', mode: 'timed60', target: 5 },
+    { metric: 'correct', mode: 'rush', target: 10 },
+    { metric: 'streak', mode: 'rush', target: 5 },
   ],
   'number-memory': [
-    { metric: 'correct', mode: 'timed60', target: 4 },
-    { metric: 'streak', mode: 'timed60', target: 3 },
+    { metric: 'correct', mode: 'rush', target: 4 },
+    { metric: 'streak', mode: 'rush', target: 3 },
   ],
   'pattern-logic': [
-    { metric: 'correct', mode: 'timed60', target: 8 },
-    { metric: 'streak', mode: 'timed60', target: 5 },
+    { metric: 'correct', mode: 'rush', target: 8 },
+    { metric: 'streak', mode: 'rush', target: 5 },
   ],
   'reaction-rush': [
-    { metric: 'correct', mode: 'timed30', target: 10 },
-    { metric: 'score', mode: 'timed60', target: 400 },
+    { metric: 'correct', mode: 'rush', target: 6 },
+    { metric: 'streak', mode: 'rush', target: 4 },
   ],
 };
 
 export function describeChallenge(gameName: string, t: ChallengeTemplate): string {
-  const seconds = t.mode === 'timed30' ? 30 : 60;
   switch (t.metric) {
     case 'correct':
-      return `Get ${t.target} right in a ${seconds}s round of ${gameName}`;
+      return `Get ${t.target} right in one ${gameName} Rush`;
     case 'streak':
-      return `Get ${t.target} in a row in a ${seconds}s round of ${gameName}`;
+      return `Get ${t.target} in a row in a ${gameName} Rush`;
     case 'score':
-      return `Score ${t.target}+ points in a ${seconds}s round of ${gameName}`;
+      return `Score ${t.target}+ points in a ${gameName} Rush`;
   }
 }
 
