@@ -4,8 +4,25 @@ import { GAMES, getGame, isGameId } from '@/games/registry';
 import { createRng, numericOptions, sample, shuffle } from '@/games/rng';
 import type { ChoiceRound, Difficulty } from '@/games/types';
 import { generateColorMatchRound } from '@/games/logic/colorMatch';
-import { generateColorMathRound } from '@/games/logic/colorMath';
-import { MATH_TIERS, generateEquation, generateMathRushRound, mathTier, solve } from '@/games/logic/math';
+import { generateColorMathRound, rainbowTerms } from '@/games/logic/colorMath';
+import {
+  MATH_TIERS,
+  generateEquation,
+  generateLongEquation,
+  generateMathRushRound,
+  mathTier,
+  solve,
+  sprintTerms,
+  type Operator,
+} from '@/games/logic/math';
+
+/** Work a problem's text out left to right (the generator promises this matches the real answer). */
+function evalLeftToRight(text: string): number {
+  const tokens = text.split(' ');
+  let total = Number(tokens[0]);
+  for (let i = 1; i < tokens.length; i += 2) total = solve(total, tokens[i] as Operator, Number(tokens[i + 1]));
+  return total;
+}
 import {
   MEMORY_MAX_LENGTH,
   MEMORY_START_LENGTH,
@@ -221,10 +238,49 @@ describe('Sum Sprint', () => {
     expect(mathTier('hard', 100)).toBe(5);
   });
 
+  it('makes problems longer as the round goes on', () => {
+    expect(sprintTerms('easy', 0)).toBe(2);
+    expect(sprintTerms('easy', 8)).toBe(3);
+    expect(sprintTerms('easy', 100)).toBe(4);
+    expect(sprintTerms('medium', 6)).toBe(3);
+    expect(sprintTerms('hard', 15)).toBe(5);
+    expect(sprintTerms('hard', 100)).toBe(5);
+    const rng = createRng(4);
+    expect(generateMathRushRound('easy', 0, rng).prompt.equation.terms).toBe(2);
+    expect(generateMathRushRound('hard', 15, rng).prompt.equation.terms).toBe(5);
+  });
+
+  it('builds long problems with whole, non-negative answers', () => {
+    const rng = createRng(12);
+    for (let tier = 0; tier < MATH_TIERS.length; tier++) {
+      for (let terms = 3; terms <= 5; terms++) {
+        for (let i = 0; i < RUNS; i++) {
+          const eq = generateLongEquation(tier, terms, rng);
+          expect(eq.terms).toBe(terms);
+          expect(eq.text.split(' ')).toHaveLength(terms * 2 - 1);
+          expect(evalLeftToRight(eq.text)).toBe(eq.answer);
+          expect(Number.isInteger(eq.answer)).toBe(true);
+          expect(eq.answer).toBeGreaterThanOrEqual(0);
+          // never dips below zero part-way through
+          const tokens = eq.text.split(' ');
+          let run = Number(tokens[0]);
+          for (let k = 1; k < tokens.length; k += 2) {
+            run = solve(run, tokens[k] as Operator, Number(tokens[k + 1]));
+            expect(run).toBeGreaterThanOrEqual(0);
+          }
+          // × and ÷ only ever open the problem, so reading order can't change the answer
+          for (let k = 3; k < tokens.length; k += 2) expect(['+', '−']).toContain(tokens[k]);
+          expect(eq.spoken).not.toMatch(/[+−×÷]/);
+        }
+      }
+    }
+  });
+
   it.each(DIFFICULTIES)('generates four valid options on %s', (d) => {
     const rng = createRng(21);
     for (let i = 0; i < RUNS; i++) {
       const r = generateMathRushRound(d, i % 20, rng);
+      expect(evalLeftToRight(r.prompt.equation.text)).toBe(r.prompt.equation.answer);
       expectValidChoice(r);
       expect(r.options).toHaveLength(4);
       expect(r.correctId).toBe(String(r.prompt.equation.answer));
@@ -233,6 +289,18 @@ describe('Sum Sprint', () => {
 });
 
 describe('Rainbow Math', () => {
+  it('makes each card longer as the round goes on, more gently than Sum Sprint', () => {
+    expect(rainbowTerms('easy', 0)).toBe(2);
+    expect(rainbowTerms('easy', 10)).toBe(3);
+    expect(rainbowTerms('easy', 100)).toBe(3);
+    expect(rainbowTerms('hard', 12)).toBe(4);
+    const r = generateColorMathRound('medium', 8, createRng(5));
+    for (const e of r.prompt.equations) {
+      expect(e.terms).toBe(3);
+      expect(evalLeftToRight(e.text)).toBe(e.answer);
+    }
+  });
+
   it.each(DIFFICULTIES)('targets one colored equation and includes trap answers on %s', (d) => {
     const rng = createRng(33);
     for (let i = 0; i < RUNS; i++) {

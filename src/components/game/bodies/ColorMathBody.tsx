@@ -2,6 +2,7 @@ import { View } from 'react-native';
 
 import { getColor } from '@/games/colors';
 import { generateColorMathRound } from '@/games/logic/colorMath';
+import { displayText } from '@/games/logic/math';
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 import { AppText } from '../../ui/AppText';
 import { AnswerButton } from '../AnswerButton';
@@ -19,6 +20,8 @@ export function ColorMathBody({ difficulty, paused, correctSoFar, colorHelper, o
   );
   const target = getColor(round.prompt.targetColorKey);
   const optionKey = round.prompt.equations.map((e) => e.text).join('|');
+  const longest = Math.max(...round.prompt.equations.map((e) => e.text.length));
+  const cardFont = longest <= 9 ? 26 : longest <= 14 ? 22 : 19;
 
   return (
     <View style={{ gap: spacing.lg }}>
@@ -51,7 +54,7 @@ export function ColorMathBody({ difficulty, paused, correctSoFar, colorHelper, o
             <View
               key={e.colorKey}
               accessible
-              accessibilityLabel={`${c.name} card: ${e.text}${answered ? ` equals ${e.answer}` : ''}`}
+              accessibilityLabel={`${c.name} card: ${e.spoken}${answered ? ` equals ${e.answer}` : ''}`}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -70,9 +73,15 @@ export function ColorMathBody({ difficulty, paused, correctSoFar, colorHelper, o
                   {c.name}
                 </AppText>
               </View>
-              <AppText color={colors.stage} style={{ flex: 1, fontFamily: fonts.black, fontSize: 26, lineHeight: 32 }}>
-                {e.text}
-                {answered ? ` = ${e.answer}` : ''}
+              <AppText
+                color={colors.stage}
+                style={{
+                  flex: 1,
+                  fontFamily: fonts.black,
+                  fontSize: cardFont,
+                  lineHeight: Math.round(cardFont * 1.25),
+                }}>
+                {displayText(answered ? `${e.text} = ${e.answer}` : e.text)}
               </AppText>
             </View>
           );

@@ -84,12 +84,12 @@ export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar
     }
     case 'math-rush': {
       const round = generateMathRushRound(difficulty, correctSoFar, rng);
-      const { text } = round.prompt.equation;
+      const { text, spoken } = round.prompt.equation;
       return {
         prompt: [{ text: `${text} = ?` }],
         right: { text: round.correctId },
         wrong: { text: slip(round, rng).label },
-        spoken: `${text} equals what?`,
+        spoken: `${spoken} equals what?`,
       };
     }
     case 'color-math': {
@@ -99,7 +99,7 @@ export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar
         prompt: [{ text: `${target.text} = ?`, chipKey: target.colorKey }],
         right: { text: round.correctId },
         wrong: { text: slip(round, rng).label },
-        spoken: `The ${colorName(target.colorKey)} sum: ${target.text}.`,
+        spoken: `The ${colorName(target.colorKey)} sum: ${target.spoken}.`,
       };
     }
     case 'number-memory': {
