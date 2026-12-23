@@ -68,6 +68,13 @@ export function extendTimer(timer: TimerState, extraMs: number, now = 0, maxRema
   return { ...timer, durationMs: timer.durationMs + add };
 }
 
+/** Takes time off a timed clock, but never leaves less than `minRemainingMs` (or less than it already had). */
+export function shrinkTimer(timer: TimerState, lossMs: number, now: number, minRemainingMs = 0): TimerState {
+  if (timer.durationMs === null || lossMs <= 0) return timer;
+  const take = Math.min(lossMs, Math.max(0, (remainingMs(timer, now) ?? 0) - minRemainingMs));
+  return take <= 0 ? timer : { ...timer, durationMs: timer.durationMs - take };
+}
+
 /** Clock time used so far (runs faster than real time when rate > 1). */
 export function elapsedMs(timer: TimerState, now: number): number {
   const running = timer.startedAt === null ? 0 : Math.max(0, now - timer.startedAt) * timer.rate;

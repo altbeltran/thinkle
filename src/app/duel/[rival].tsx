@@ -9,7 +9,7 @@ import { Countdown } from '@/components/game/Countdown';
 import { FeedbackToast, type FeedbackState } from '@/components/game/FeedbackToast';
 import { FloatAway, Hud, type HudPop } from '@/components/game/Hud';
 import type { AnswerExtra } from '@/components/game/types';
-import { Mascot } from '@/components/Mascot';
+import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
 import { Monster, type MonsterMood } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -124,7 +124,7 @@ function DuelIntro({ rival, game, onStart }: { rival: Rival; game: GameDefinitio
 
       <View style={styles.faceoff}>
         <View style={styles.actor}>
-          <Mascot mood="excited" size={118} />
+          <Mascot mood="excited" size={Math.round(124 * MO_MATCH_MONSTER)} />
           <AppText variant="label" color={palette.lavender.deep} style={{ fontFamily: fonts.black }}>
             You & Mo
           </AppText>
@@ -133,7 +133,7 @@ function DuelIntro({ rival, game, onStart }: { rival: Rival; game: GameDefinitio
           VS
         </AppText>
         <View style={styles.actor}>
-          <Monster monster={monster} mood="freed" size={130} />
+          <Monster monster={monster} mood="freed" size={124} />
           <AppText variant="label" style={{ fontFamily: fonts.black }}>
             {rival.name}
           </AppText>

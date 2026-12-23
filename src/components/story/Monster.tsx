@@ -1,5 +1,6 @@
+import { Image } from 'expo-image';
 import { useEffect, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -12,9 +13,9 @@ import Animated, {
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 
 import { useReduceMotion } from '@/hooks/useMotion';
-import type { MonsterDef, MonsterFeature, MonsterShape } from '@/story/chapters';
+import type { MonsterDef, MonsterFeature, MonsterIcon, MonsterShape } from '@/story/chapters';
 
-import { MascotHead } from './MascotHeads';
+import { MONSTER_ICONS } from './monsterIcons';
 
 /** muddled = grumpy and gray, hit = just took a hit, freed = the fog is gone and they're happy. */
 export type MonsterMood = 'muddled' | 'hit' | 'freed';
@@ -649,17 +650,47 @@ function Sparkles() {
 /* Monster                                                             */
 /* ------------------------------------------------------------------ */
 
+/** Animal badge with the mood drawn around it: sparkles when happy, fog when Muddled, a sweat drop on a hit. */
+function MonsterBadge({
+  icon,
+  mood,
+  friendly,
+  size,
+}: {
+  icon: MonsterIcon;
+  mood: MonsterMood;
+  friendly: boolean;
+  size: number;
+}) {
+  const happy = mood === 'freed' || friendly;
+  const art = MONSTER_ICONS[icon];
+  return (
+    <>
+      <Image
+        source={happy ? art.happy : art.muddled}
+        style={{ width: size, height: size }}
+        contentFit="contain"
+        accessible={false}
+      />
+      <Svg width={size} height={size} viewBox="0 0 200 200" style={StyleSheet.absoluteFill} pointerEvents="none">
+        {happy ? <Sparkles /> : <Fog />}
+        {mood === 'hit' ? (
+          <Path
+            d="M160 22 Q178 46 160 58 Q142 46 160 22 Z"
+            fill="#9BD3FF"
+            stroke="#4A90C8"
+            strokeWidth={4}
+            strokeLinejoin="round"
+          />
+        ) : null}
+      </Svg>
+    </>
+  );
+}
+
 /** Original Thinkle creature art: every monster has its own silhouette, eyes and extras. */
 function MonsterArt({ monster, mood, friendly }: { monster: MonsterDef; mood: MonsterMood; friendly: boolean }) {
   const happy = mood === 'freed' || friendly;
-  if (monster.head) {
-    return (
-      <G>
-        {happy ? <Sparkles /> : <Fog />}
-        <MascotHead kind={monster.head} mood={mood === 'hit' ? 'hit' : happy ? 'freed' : 'muddled'} />
-      </G>
-    );
-  }
   const fill = happy ? monster.freed : monster.muddled;
   const spec = SPECS[monster.shape];
   const features = monster.features ?? [];
@@ -709,6 +740,8 @@ export interface MonsterProps {
   size?: number;
   /** Change this to play a quick hit shake. */
   hitKey?: number;
+  /** Change this to play a quick lunge at the player. */
+  attackKey?: number;
   animated?: boolean;
   /** Always use the happy colors (duel rivals are friends, even when they take a hit). */
   friendly?: boolean;
@@ -719,12 +752,14 @@ export function Monster({
   mood = 'muddled',
   size = 140,
   hitKey = 0,
+  attackKey = 0,
   animated = true,
   friendly = false,
 }: MonsterProps) {
   const reduceMotion = useReduceMotion();
   const bob = useSharedValue(0);
   const shake = useSharedValue(0);
+  const lunge = useSharedValue(0);
 
   useEffect(() => {
     if (!animated || reduceMotion) {
@@ -753,11 +788,20 @@ export function Monster({
     );
   }, [hitKey, reduceMotion, shake]);
 
+  useEffect(() => {
+    if (!attackKey || reduceMotion) return;
+    lunge.value = withSequence(
+      withTiming(1, { duration: 130, easing: Easing.out(Easing.quad) }),
+      withTiming(0, { duration: 240 }),
+    );
+  }, [attackKey, reduceMotion, lunge]);
+
   // Bob plus a soft squash-and-stretch, so the creature looks like it's breathing.
   const style = useAnimatedStyle(() => ({
     transform: [
       { translateY: bob.value },
-      { translateX: shake.value },
+      { translateX: shake.value + lunge.value * 10 },
+      { scale: 1 + lunge.value * 0.12 },
       { rotate: `${shake.value * 0.6}deg` },
       { scaleY: 1 - bob.value * 0.004 },
       { scaleX: 1 + bob.value * 0.003 },
@@ -774,9 +818,13 @@ export function Monster({
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
       <Animated.View style={[{ width: size, height: size }, style]}>
-        <Svg width={size} height={size} viewBox="0 0 200 200">
-          <MonsterArt monster={monster} mood={mood} friendly={friendly} />
-        </Svg>
+        {monster.icon ? (
+          <MonsterBadge icon={monster.icon} mood={mood} friendly={friendly} size={size} />
+        ) : (
+          <Svg width={size} height={size} viewBox="0 0 200 200">
+            <MonsterArt monster={monster} mood={mood} friendly={friendly} />
+          </Svg>
+        )}
       </Animated.View>
     </View>
   );

@@ -8,6 +8,7 @@ import {
   isRunning,
   pauseTimer,
   remainingMs,
+  shrinkTimer,
   startTimer,
 } from '@/games/timer';
 
@@ -51,6 +52,16 @@ describe('game timer', () => {
   it('is robust to the clock moving backwards', () => {
     const t = startTimer(createTimer(10_000), 5_000);
     expect(elapsedMs(t, 1_000)).toBe(0);
+  });
+
+  it('loses time to an attack, but never below the time it must leave', () => {
+    const t = startTimer(createTimer(20_000), 0);
+    const hit = shrinkTimer(t, 4_000, 5_000, 3_000);
+    expect(remainingMs(hit, 5_000)).toBe(11_000);
+    expect(elapsedMs(hit, 5_000)).toBe(5_000); // time played is unchanged
+    expect(remainingMs(shrinkTimer(t, 4_000, 15_000, 3_000), 15_000)).toBe(3_000);
+    expect(shrinkTimer(t, 4_000, 18_000, 3_000)).toBe(t); // only 2 s left: nothing to take
+    expect(shrinkTimer(createTimer(null), 4_000, 0)).toEqual(createTimer(null));
   });
 
   it('formats the clock', () => {

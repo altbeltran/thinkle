@@ -1,14 +1,27 @@
-import { ChevronRight, Clock, Crown, FastForward, Gamepad2, Gauge, Heart, Star, Swords, X } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Clock,
+  Crown,
+  FastForward,
+  Gamepad2,
+  Gauge,
+  Heart,
+  Star,
+  Swords,
+  Wind,
+  X,
+} from 'lucide-react-native';
 import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Mascot } from '@/components/Mascot';
+import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { useReduceMotion } from '@/hooks/useMotion';
 import { haptic } from '@/lib/feedback';
+import { attackMs } from '@/story/attacks';
 import type { Chapter, MonsterDef, StoryLevel, StoryLine } from '@/story/chapters';
 import { colors, fonts, palette, radius, shadows, spacing } from '@/theme/tokens';
 import { Monster } from './Monster';
@@ -35,7 +48,7 @@ export interface StorySceneProps {
  */
 export function StoryScene({ level, chapter, monster, lines, games, bestStars, onClose, onFight }: StorySceneProps) {
   const [index, setIndex] = useState(0);
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [sceneHeight, setSceneHeight] = useState(0);
   const reduceMotion = useReduceMotion();
   const hue = palette[chapter.hue];
@@ -44,13 +57,14 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
   const moSpeaking = line.who === 'mo';
 
   // Characters fill the space left over by the dialogue: big on tall phones, compact on small ones.
-  // 172 keeps Mo + "VS" + the monster within a 375pt-wide screen.
+  // Mo and the monster look the same size, and both fit beside "VS" on narrow screens.
   const labelSpace = level.boss ? 64 : 34;
   const available = sceneHeight > 0 ? sceneHeight - labelSpace : (height - 520) * 0.75;
-  const monsterSize = Math.round(Math.max(72, Math.min(172, available)));
-  const moSize = Math.round(monsterSize * 0.68);
+  const widest = (Math.min(width, 480) - 2 * spacing.lg - 56) / (1 + MO_MATCH_MONSTER);
+  const monsterSize = Math.round(Math.max(72, Math.min(172, widest, available / MO_MATCH_MONSTER)));
+  const moSize = Math.round(monsterSize * MO_MATCH_MONSTER);
 
-  // Whoever is talking steps forward; the other waits a little dimmed.
+  // Whoever is waiting to talk is a little dimmed (never smaller, so the two always match).
   const mo = useSharedValue(moSpeaking ? 1 : 0);
   const text = useSharedValue(1);
   useEffect(() => {
@@ -63,11 +77,9 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
   }, [index, moSpeaking, reduceMotion, mo, text]);
   const moStyle = useAnimatedStyle(() => ({
     opacity: 0.5 + mo.value * 0.5,
-    transform: [{ scale: 0.9 + mo.value * 0.1 }],
   }));
   const monsterStyle = useAnimatedStyle(() => ({
     opacity: 1 - mo.value * 0.5,
-    transform: [{ scale: 1 - mo.value * 0.1 }],
   }));
   const textStyle = useAnimatedStyle(() => ({
     opacity: text.value,
@@ -167,6 +179,12 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
           text={DIFFICULTY_LABEL[level.difficulty]}
           label={`${DIFFICULTY_LABEL[level.difficulty]} level`}
         />
+        <Chip
+          icon={Wind}
+          color={hue.deep}
+          text={`−${attackMs(level) / 1000}s attacks`}
+          label={`Fog attacks take ${attackMs(level) / 1000} seconds. Right answers win time back.`}
+        />
         {bestStars > 0 ? (
           <Chip
             icon={Star}
@@ -224,7 +242,7 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
             </AppText>
           ) : (
             <AppText variant="caption" color={colors.textMuted}>
-              {level.boss ? 'Bosses switch games at half fog!' : 'Streaks hit harder!'}
+              {level.boss ? 'Bosses switch games at half fog!' : 'Right answers win time back!'}
             </AppText>
           )}
         </View>

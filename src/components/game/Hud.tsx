@@ -21,6 +21,8 @@ import { ProgressBar } from '../ui/ProgressBar';
 export interface HudPop {
   id: number;
   text: string;
+  /** Time was taken away, not added. */
+  loss?: boolean;
 }
 
 export interface HudProps {
@@ -134,7 +136,13 @@ export function Hud({
               </Animated.View>
             ) : null}
           </Animated.View>
-          {timePop && !reduceMotion ? <FloatAway key={timePop.id} text={timePop.text} color={colors.success} /> : null}
+          {timePop && !reduceMotion ? (
+            <FloatAway
+              key={timePop.id}
+              text={timePop.text}
+              color={timePop.loss ? palette.coral.deep : colors.success}
+            />
+          ) : null}
         </View>
 
         <View style={{ flex: 1 }} />

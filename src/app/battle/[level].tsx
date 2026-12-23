@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Crown, Play } from 'lucide-react-native';
+import { Crown, Play, Wind } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
@@ -17,6 +17,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
 import { getGame } from '@/games/registry';
+import type { GameId } from '@/games/types';
 import {
   answerEvents,
   applyAnswer,
@@ -31,6 +32,7 @@ import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useGameClock } from '@/hooks/useGameClock';
 import { answerFeedback, haptic, playSound, preloadGameSounds } from '@/lib/feedback';
 import { noOutcome } from '@/progression/profile';
+import { ATTACK_EVERY_MS, ATTACK_MIN_LEFT_MS, attackMs, winBackMs } from '@/story/attacks';
 import { getChapter, getLevel, getMonster, type Chapter, type MonsterDef, type StoryLevel } from '@/story/chapters';
 import { hitFor, isUnlocked, phaseIndex, storyOutcome } from '@/story/rules';
 import { useProgress } from '@/store/progress';
@@ -122,6 +124,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
   const [hitKey, setHitKey] = useState(0);
   const [ouch, setOuch] = useState(false);
   const [hitPop, setHitPop] = useState<HudPop | null>(null);
+  const [timePop, setTimePop] = useState<HudPop | null>(null);
   const [scorePop, setScorePop] = useState<HudPop | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [paused, setPaused] = useState(false);
@@ -129,16 +132,24 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
   const [ending, setEnding] = useState(false);
   const finished = useRef(false);
   const lastTickSecond = useRef<number | null>(null);
+  // Fog attacks, timed on the battle clock so they wait while the game is paused.
+  const [attacks, setAttacks] = useState(0);
+  const attackCount = useRef(0);
+  const [attackAt, setAttackAt] = useState(ATTACK_EVERY_MS[level.games[0]]);
+  const attackAtRef = useRef(attackAt);
+  const elapsedRef = useRef(0);
 
   const phase = phaseIndex(level, damage);
   const gameId = level.games[phase];
   const game = getGame(gameId)!;
 
   const finishRef = useRef<() => void>(() => {});
+  const onTickRef = useRef<(elapsed: number) => void>(() => {});
   const clock = useGameClock(
     level.timeMs,
     () => finishRef.current(),
     () => setPaused(true),
+    (elapsed) => onTickRef.current(elapsed),
   );
 
   const finish = useCallback(() => {
@@ -155,15 +166,41 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
     const outcome = result.attempts > 0 ? recordSession(result) : noOutcome(useProgress.getState().xp);
     const story = storyOutcome(level, useStory.getState().stars, {
       damage: damageRef.current,
-      remainingMs: Math.max(0, level.timeMs - elapsed),
+      remainingMs: clock.remaining ?? 0,
+      elapsedMs: elapsed,
     });
     if (story.won) recordLevel(level.id, story.stars);
     setLast(result, outcome, { story });
     router.replace('/victory');
   }, [clock, level, recordSession, recordLevel, setLast]);
 
+  const { pause, addTime, removeTime } = clock;
+  const scheduleAttack = useCallback((game: GameId) => {
+    attackAtRef.current = elapsedRef.current + ATTACK_EVERY_MS[game];
+    setAttackAt(attackAtRef.current);
+  }, []);
+
+  const attack = () => {
+    scheduleAttack(gameId);
+    const id = -++attackCount.current; // negative, so it never clashes with an answer's id
+    const taken = Math.round(removeTime(attackMs(level), ATTACK_MIN_LEFT_MS) / 1000);
+    setAttacks(attackCount.current);
+    if (taken > 0) {
+      setTimePop({ id, text: `−${taken}s`, loss: true });
+      setFeedback({ id, tone: 'attack', text: `Fog attack! −${taken}s` });
+      playSound('gentle');
+      haptic('gentle');
+    } else {
+      setFeedback({ id, tone: 'attack', text: 'Fog attack missed!' });
+    }
+  };
+
   useEffect(() => {
     finishRef.current = finish;
+    onTickRef.current = (elapsed) => {
+      elapsedRef.current = elapsed;
+      if (!finished.current && damageRef.current < level.hp && elapsed >= attackAtRef.current) attack();
+    };
   });
 
   useEffect(() => {
@@ -210,7 +247,6 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
     return () => sub.remove();
   }, [openLeave]);
 
-  const { pause } = clock;
   const onAnswer = useCallback(
     (correct: boolean, extra?: AnswerExtra) => {
       if (finished.current || damageRef.current >= level.hp) return;
@@ -252,8 +288,13 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
         return;
       }
 
+      const oldPhase = phaseIndex(level, before);
+      const wonBack = addTime(winBackMs(level.games[oldPhase], extra?.sequenceLength), level.timeMs);
+      if (wonBack >= 100) setTimePop({ id, text: `+${Number((wonBack / 1000).toFixed(1))}s` });
+
       const newPhase = phaseIndex(level, after);
-      if (newPhase > phaseIndex(level, before)) {
+      if (newPhase > oldPhase) {
+        scheduleAttack(level.games[newPhase]); // a full wait before the first attack in the new game
         const nextGame = getGame(level.games[newPhase])!;
         setFeedback({ id, tone: 'level', text: `${monster.name} switches to ${nextGame.name}!` });
         setTimeout(() => playSound('levelUp'), 140);
@@ -268,7 +309,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
         setFeedback({ id, tone: 'correct', text: feedbackFor(true, next.streak, Math.random) });
       }
     },
-    [level, monster.name, pause],
+    [level, monster.name, pause, addTime, scheduleAttack],
   );
 
   useEffect(() => {
@@ -302,7 +343,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
           streak={session.streak}
           multiplier={comboMultiplier(session.streak)}
           scorePop={scorePop}
-          timePop={null}
+          timePop={timePop}
           onClose={openLeave}
         />
         <BattleStrip
@@ -311,6 +352,8 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
           damage={damage}
           hitKey={hitKey}
           hitPop={hitPop}
+          attackKey={attacks}
+          attackInMs={ending ? null : Math.max(0, attackAt - clock.elapsed)}
           mood={ending ? 'freed' : ouch ? 'hit' : 'muddled'}
           gameName={game.name}
           hue={chapter.hue}
@@ -366,6 +409,8 @@ function BattleStrip({
   damage,
   hitKey,
   hitPop,
+  attackKey,
+  attackInMs,
   mood,
   gameName,
   hue,
@@ -375,6 +420,9 @@ function BattleStrip({
   damage: number;
   hitKey: number;
   hitPop: HudPop | null;
+  attackKey: number;
+  /** Time until the next fog attack; null once the monster is beaten. */
+  attackInMs: number | null;
   mood: 'muddled' | 'hit' | 'freed';
   gameName: string;
   hue: Chapter['hue'];
@@ -382,10 +430,12 @@ function BattleStrip({
   const left = Math.max(0, level.hp - damage);
   const phases = level.games.length;
   const phase = phaseIndex(level, damage);
+  const attackIn = attackInMs === null ? null : Math.ceil(attackInMs / 1000);
+  const attackSoon = attackIn !== null && attackIn <= 3;
   return (
     <View style={[styles.strip, { borderColor: palette[hue].base }]}>
       <View>
-        <Monster monster={monster} mood={mood} size={76} hitKey={hitKey} />
+        <Monster monster={monster} mood={mood} size={76} hitKey={hitKey} attackKey={attackKey} />
         {hitPop ? <FloatAway key={hitPop.id} text={hitPop.text} color={palette.coral.deep} /> : null}
       </View>
       <View style={{ flex: 1, gap: 4 }}>
@@ -404,9 +454,30 @@ function BattleStrip({
           height={14}
           label={`${monster.name}'s fog: ${left} of ${level.hp} left`}
         />
-        <AppText variant="caption" color={palette[hue].deep} numberOfLines={1} style={{ fontFamily: fonts.bold }}>
-          {phases > 1 ? `Phase ${phase + 1} of ${phases} · ${gameName}` : gameName}
-        </AppText>
+        <View style={styles.stripTitle}>
+          <AppText
+            variant="caption"
+            color={palette[hue].deep}
+            numberOfLines={1}
+            accessibilityLabel={phases > 1 ? `Phase ${phase + 1} of ${phases}, ${gameName}` : gameName}
+            style={{ flex: 1, fontFamily: fonts.bold }}>
+            {phases > 1 ? `Game ${phase + 1} of ${phases}` : gameName}
+          </AppText>
+          {attackIn !== null ? (
+            <View
+              style={[styles.attack, { backgroundColor: attackSoon ? palette.coral.deep : palette.coral.soft }]}
+              accessible
+              accessibilityLabel={`Fog attack in ${attackIn} seconds`}>
+              <Wind size={13} color={attackSoon ? '#FFFFFF' : palette.coral.deep} strokeWidth={2.8} />
+              <AppText
+                variant="caption"
+                color={attackSoon ? '#FFFFFF' : palette.coral.deep}
+                style={{ fontFamily: fonts.black }}>
+                {`Attack in ${attackIn}`}
+              </AppText>
+            </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -424,6 +495,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   stripTitle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  attack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    borderRadius: radius.pill,
+  },
   overlay: {
     ...StyleSheet.absoluteFill,
     padding: spacing.xl,

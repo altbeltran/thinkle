@@ -59,6 +59,9 @@ export interface MascotProps {
   onPress?: () => void;
 }
 
+/** Mo's drawing has more empty space around it than a monster badge; multiply by this to look the same size. */
+export const MO_MATCH_MONSTER = 1.08;
+
 export function Mascot({ mood = 'happy', size = 140, animated = true, onPress }: MascotProps) {
   const reduceMotion = useReduceMotion();
   const bob = useSharedValue(0);

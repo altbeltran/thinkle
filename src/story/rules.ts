@@ -92,13 +92,15 @@ export interface StoryOutcome {
   damage: number;
   hp: number;
   remainingMs: number;
+  /** Real time played. Not the start time minus what's left: attacks and right answers move the clock. */
+  elapsedMs: number;
 }
 
 /** Pure summary of a finished level, used by the store and the victory screen. */
 export function storyOutcome(
   level: StoryLevel,
   previous: StarMap,
-  { damage, remainingMs }: { damage: number; remainingMs: number },
+  { damage, remainingMs, elapsedMs }: { damage: number; remainingMs: number; elapsedMs: number },
 ): StoryOutcome {
   const won = damage >= level.hp;
   const stars = starsFor(won, remainingMs, level.timeMs);
@@ -119,6 +121,7 @@ export function storyOutcome(
     damage: Math.min(damage, level.hp),
     hp: level.hp,
     remainingMs,
+    elapsedMs,
   };
 }
 

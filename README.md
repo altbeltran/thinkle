@@ -60,7 +60,8 @@ Mistakes are never shamed: wrong answers get a gentle wobble, the right answer i
 
 - **Rush** — start with 15 seconds; every right answer adds time back, but each refill is a little smaller
   and the clock drains faster as you level up.
-- **Story** — each level is a battle against a Muddled monster with its own goal and timer.
+- **Story** — each level is a battle against a Muddled monster with its own goal and timer. A countdown warns
+  of the next **fog attack**, which takes 3–5 seconds; every right answer hits the monster and wins time back.
 - **Duel** — a 75-second race against a rival bot. Rivals: **Smudge** (Rookie), **Splish** (Speedy),
   **Echo** (Sharp) and **Count Jumble** (Champion), unlocked one after another.
 

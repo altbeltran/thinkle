@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 
 import { AchievementMedal } from '@/components/AchievementBadge';
-import { Mascot } from '@/components/Mascot';
+import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
 import { Monster } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -86,8 +86,8 @@ export default function DuelResult() {
             </View>
           ) : null}
           <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)} style={styles.faceoff}>
-            <Mascot mood={won ? 'excited' : 'encouraging'} size={won ? 120 : 100} />
-            <Monster monster={monster} mood={won ? 'hit' : 'freed'} size={won ? 96 : 116} friendly />
+            <Mascot mood={won ? 'excited' : 'encouraging'} size={Math.round(110 * MO_MATCH_MONSTER)} />
+            <Monster monster={monster} mood={won ? 'hit' : 'freed'} size={110} friendly />
           </Animated.View>
           <AppText variant="title" center accessibilityLiveRegion="polite">
             {title}

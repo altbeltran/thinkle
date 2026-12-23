@@ -33,28 +33,28 @@ export type MonsterShape =
 /** Extras drawn on top of the body. */
 export type MonsterFeature = 'sprout' | 'curlyHorns' | 'horns' | 'fins' | 'antenna' | 'crown' | 'monocle' | 'nightcap';
 
-/** Original cartoon-mascot head drawn for each monster (see components/story/MascotHeads). */
-export type MonsterHead =
-  | 'raccoon'
-  | 'octopus'
+/** Animal badge shown for each monster (see components/story/monsterIcons). */
+export type MonsterIcon =
+  | 'pig'
+  | 'hippo'
   | 'bear'
-  | 'frog'
-  | 'bee'
-  | 'lion'
-  | 'bat'
-  | 'axolotl'
+  | 'duck'
+  | 'llama'
+  | 'cheetah'
+  | 'squirrel'
+  | 'monkey'
   | 'owl'
   | 'penguin'
   | 'sloth'
-  | 'yak'
-  | 'cat'
-  | 'dragon';
+  | 'panda'
+  | 'koala'
+  | 'lion';
 
 export interface MonsterDef {
   id: string;
   name: string;
-  /** Mascot head art. When set it replaces the older body-shape art. */
-  head?: MonsterHead;
+  /** Animal badge art. When set it replaces the older body-shape art. */
+  icon?: MonsterIcon;
   shape: MonsterShape;
   /** 1 = big single eye, 3 = a third eye on the forehead. Default 2. */
   eyes?: 1 | 2 | 3;
@@ -103,7 +103,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 1 · Rainbow Meadow
   smudge: {
     id: 'smudge',
-    head: 'raccoon',
+    icon: 'pig',
     name: 'Smudge',
     shape: 'blob',
     features: ['sprout'],
@@ -113,7 +113,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   inkling: {
     id: 'inkling',
-    head: 'octopus',
+    icon: 'hippo',
     name: 'Inkling',
     shape: 'squid',
     muddled: '#8E8AA8',
@@ -122,7 +122,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   grizzle: {
     id: 'grizzle',
-    head: 'bear',
+    icon: 'bear',
     name: 'Grizzle the Gray',
     shape: 'puff',
     features: ['curlyHorns'],
@@ -133,7 +133,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 2 · Number Falls
   splash: {
     id: 'splash',
-    head: 'frog',
+    icon: 'duck',
     name: 'Splish',
     shape: 'drop',
     features: ['fins'],
@@ -143,7 +143,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   tally: {
     id: 'tally',
-    head: 'bee',
+    icon: 'llama',
     name: 'Tally',
     shape: 'cube',
     features: ['antenna'],
@@ -153,7 +153,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   jumble: {
     id: 'jumble',
-    head: 'lion',
+    icon: 'cheetah',
     name: 'Count Jumble',
     shape: 'king',
     features: ['crown', 'monocle'],
@@ -164,7 +164,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 3 · Echo Caves
   echo: {
     id: 'echo',
-    head: 'bat',
+    icon: 'squirrel',
     name: 'Echo',
     shape: 'bat',
     muddled: '#8FA59D',
@@ -173,7 +173,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   drip: {
     id: 'drip',
-    head: 'axolotl',
+    icon: 'monkey',
     name: 'Drip',
     shape: 'slime',
     eyes: 1,
@@ -183,7 +183,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   fogwing: {
     id: 'fogwing',
-    head: 'owl',
+    icon: 'owl',
     name: 'Fogwing',
     shape: 'moth',
     eyes: 3,
@@ -194,7 +194,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 4 · Starlight Peaks
   flurry: {
     id: 'flurry',
-    head: 'penguin',
+    icon: 'penguin',
     name: 'Flurry',
     shape: 'spiky',
     muddled: '#A9ADBF',
@@ -203,7 +203,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   nod: {
     id: 'nod',
-    head: 'sloth',
+    icon: 'sloth',
     name: 'Nod',
     shape: 'bean',
     features: ['nightcap'],
@@ -213,7 +213,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   snorvel: {
     id: 'snorvel',
-    head: 'yak',
+    icon: 'panda',
     name: 'Snorvel',
     shape: 'yeti',
     features: ['horns'],
@@ -224,7 +224,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Land 5 · Muddle Castle
   gloom: {
     id: 'gloom',
-    head: 'cat',
+    icon: 'koala',
     name: 'Gloomlet',
     shape: 'ghost',
     muddled: '#7E7A96',
@@ -233,7 +233,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   muddle: {
     id: 'muddle',
-    head: 'dragon',
+    icon: 'lion',
     name: 'The Great Muddle',
     shape: 'storm',
     eyes: 3,
@@ -271,6 +271,7 @@ export const CHAPTERS: Chapter[] = [
         intro: [
           { who: 'monster', text: 'Colors? Pfft. Everything is gray now!' },
           { who: 'mo', text: 'Name the right colors and the Muddle will melt away!' },
+          { who: 'mo', text: 'Watch out: fog attacks steal your time. Right answers win it back!' },
         ],
         win: 'Ooh… I feel pink again! Thank you!',
         lose: 'Hehe, still gray! Come back and try again!',
@@ -589,7 +590,7 @@ export const CHAPTERS: Chapter[] = [
           { who: 'monster', text: 'Yaaawn… I’ll mix inks AND words. Sleepy brains can’t tell!' },
           { who: 'mo', text: 'Our brains are wide awake!' },
         ],
-        win: 'I’m… awake! And orange! Thank you!',
+        win: 'I’m… awake! And smiling! Thank you!',
         lose: 'Zzz… you can do it next time.',
       }),
       level({
@@ -672,7 +673,7 @@ export const CHAPTERS: Chapter[] = [
           { who: 'monster', text: 'None shall pass the gate! Unless… you solve my colored sums.' },
           { who: 'mo', text: 'Deal!' },
         ],
-        win: 'The gate is open! And I’m lilac! Hooray!',
+        win: 'The gate is open! And the fog is gone! Hooray!',
         lose: 'The gate stays shut… for now!',
       }),
       level({

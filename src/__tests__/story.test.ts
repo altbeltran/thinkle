@@ -103,16 +103,23 @@ describe('story rules', () => {
 
   it('summarises wins, losses, unlocks and replays', () => {
     const first = getLevel('meadow-1')!;
-    const lost = storyOutcome(first, {}, { damage: 3, remainingMs: 0 });
+    const lost = storyOutcome(first, {}, { damage: 3, remainingMs: 0, elapsedMs: 21_000 });
     expect(lost).toMatchObject({ won: false, stars: 0, unlockedLevelId: null, firstClear: false });
 
-    const won = storyOutcome(first, {}, { damage: 99, remainingMs: 25_000 });
-    expect(won).toMatchObject({ won: true, stars: 3, firstClear: true, unlockedLevelId: 'meadow-2', damage: 8 });
+    const won = storyOutcome(first, {}, { damage: 99, remainingMs: 25_000, elapsedMs: 21_000 });
+    expect(won).toMatchObject({
+      won: true,
+      stars: 3,
+      firstClear: true,
+      unlockedLevelId: 'meadow-2',
+      damage: 8,
+      elapsedMs: 21_000,
+    });
 
-    const replay = storyOutcome(first, { 'meadow-1': 3 }, { damage: 8, remainingMs: 1000 });
+    const replay = storyOutcome(first, { 'meadow-1': 3 }, { damage: 8, remainingMs: 1000, elapsedMs: 21_000 });
     expect(replay).toMatchObject({ won: true, stars: 1, firstClear: false, improved: false, unlockedLevelId: null });
 
-    const boss = storyOutcome(getLevel('meadow-boss')!, {}, { damage: 18, remainingMs: 1000 });
+    const boss = storyOutcome(getLevel('meadow-boss')!, {}, { damage: 18, remainingMs: 1000, elapsedMs: 21_000 });
     expect(boss.chapterCleared).toBe(true);
   });
 
@@ -120,7 +127,7 @@ describe('story rules', () => {
     const allButLast: StarMap = Object.fromEntries(ALL_LEVELS.slice(0, -1).map((l) => [l.id, 1]));
     expect(isStoryComplete(allButLast)).toBe(false);
     const last = ALL_LEVELS.at(-1)!;
-    const done = storyOutcome(last, allButLast, { damage: last.hp, remainingMs: 0 });
+    const done = storyOutcome(last, allButLast, { damage: last.hp, remainingMs: 0, elapsedMs: 21_000 });
     expect(done.storyComplete).toBe(true);
     expect(done.unlockedLevelId).toBeNull();
     expect(totalStars({ ...allButLast, [last.id]: 3 })).toEqual({

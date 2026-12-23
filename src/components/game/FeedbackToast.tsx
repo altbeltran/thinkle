@@ -1,4 +1,4 @@
-import { Check, Flame, Rocket, Sparkles, Timer, Zap, type LucideIcon } from 'lucide-react-native';
+import { Check, Flame, Rocket, Sparkles, Timer, Wind, Zap, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
@@ -6,7 +6,7 @@ import { useReduceMotion } from '@/hooks/useMotion';
 import { colors, fonts, palette, radius } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
 
-export type FeedbackTone = 'correct' | 'quick' | 'gentle' | 'combo' | 'level' | 'time' | 'power';
+export type FeedbackTone = 'correct' | 'quick' | 'gentle' | 'combo' | 'level' | 'time' | 'power' | 'attack';
 
 export interface FeedbackState {
   id: number;
@@ -23,6 +23,8 @@ const LOOK: Record<FeedbackTone, { bg: string; fg: string; icon: LucideIcon; big
   time: { bg: palette.mint.deep, fg: '#FFFFFF', icon: Timer, big: true },
   // Level-reward abilities (Boost, Shield, Freeze, Calm Clock).
   power: { bg: palette.grape.deep, fg: '#FFFFFF', icon: Sparkles, big: true },
+  // A Story monster blows some time away.
+  attack: { bg: palette.coral.soft, fg: palette.coral.deep, icon: Wind },
 };
 
 /**

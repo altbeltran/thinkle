@@ -6,7 +6,8 @@ import { colors, fonts, palette, radius, touchTarget, type Hue } from '@/theme/t
 import { AppText } from './AppText';
 import { Bouncy } from './Bouncy';
 
-type Variant = 'primary' | 'secondary' | 'soft' | 'ghost';
+/** `sunny` is the bright yellow call to action, for use on solid brand-colored cards. */
+type Variant = 'primary' | 'secondary' | 'soft' | 'ghost' | 'sunny';
 
 export interface ButtonProps {
   label: string;
@@ -37,6 +38,8 @@ function scheme(variant: Variant, hue?: Hue) {
         edge: h ? h.base : palette.lavender.base,
         fg: h ? h.deep : colors.primaryDeep,
       };
+    case 'sunny':
+      return { bg: palette.sunshine.base, edge: shade(palette.sunshine.base), fg: colors.text };
     case 'ghost':
       return { bg: 'transparent', edge: 'transparent', fg: h ? h.deep : colors.primaryDeep };
   }

@@ -74,7 +74,7 @@ export default function Victory() {
   const body = won
     ? story.storyComplete
       ? 'Every last wisp of the Muddle is gone. Mo is so proud of you!'
-      : `You cleared the Muddle in ${formatClock(level.timeMs - story.remainingMs, false)}.`
+      : `You cleared the Muddle in ${formatClock(story.elapsedMs, false)}.`
     : `You cleared ${story.damage} of ${story.hp} fog. Only ${left} more ${left === 1 ? 'hit' : 'hits'} to go — you can do it!`;
 
   return (

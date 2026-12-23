@@ -15,14 +15,6 @@ import {
   sprintTerms,
   type Operator,
 } from '@/games/logic/math';
-
-/** Work a problem's text out left to right (the generator promises this matches the real answer). */
-function evalLeftToRight(text: string): number {
-  const tokens = text.split(' ');
-  let total = Number(tokens[0]);
-  for (let i = 1; i < tokens.length; i += 2) total = solve(total, tokens[i] as Operator, Number(tokens[i + 1]));
-  return total;
-}
 import {
   MEMORY_MAX_LENGTH,
   MEMORY_START_LENGTH,
@@ -42,6 +34,14 @@ import {
   skyLevel,
 } from '@/games/logic/starPattern';
 import { generateStroopRound, inkLevel } from '@/games/logic/stroop';
+
+/** Work a problem's text out left to right (the generator promises this matches the real answer). */
+function evalLeftToRight(text: string): number {
+  const tokens = text.split(' ');
+  let total = Number(tokens[0]);
+  for (let i = 1; i < tokens.length; i += 2) total = solve(total, tokens[i] as Operator, Number(tokens[i + 1]));
+  return total;
+}
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 const RUNS = 300;

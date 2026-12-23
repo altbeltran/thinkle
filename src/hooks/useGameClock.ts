@@ -10,6 +10,7 @@ import {
   realElapsedMs,
   remainingMs,
   setTimerRate,
+  shrinkTimer,
   startTimer,
   type TimerState,
 } from '@/games/timer';
@@ -29,6 +30,8 @@ export interface GameClock {
   stop: () => number;
   /** Adds time to a timed round, optionally only up to `maxRemainingMs` left (ignored once finished). */
   addTime: (ms: number, maxRemainingMs?: number) => number;
+  /** Takes time off a timed round, always leaving at least `minRemainingMs`. Returns the time taken. */
+  removeTime: (ms: number, minRemainingMs?: number) => number;
   /** Speeds the clock up (or down) from now on. */
   setRate: (rate: number) => void;
 }
@@ -43,16 +46,24 @@ interface Snapshot {
  *  - ticks a few times a second (cheap on budget Android devices),
  *  - pauses automatically when the app goes to the background,
  *  - calls `onExpire` exactly once,
+ *  - calls `onTick` with the elapsed time on every tick while running,
  *  - stops ticking on unmount, so timers never leak after leaving a game.
  */
-export function useGameClock(durationMs: number | null, onExpire: () => void, onBackground?: () => void): GameClock {
+export function useGameClock(
+  durationMs: number | null,
+  onExpire: () => void,
+  onBackground?: () => void,
+  onTick?: (elapsedMs: number) => void,
+): GameClock {
   const timerRef = useRef<TimerState>(createTimer(durationMs));
   const finished = useRef(false);
   const onExpireRef = useRef(onExpire);
   const onBackgroundRef = useRef(onBackground);
+  const onTickRef = useRef(onTick);
   useEffect(() => {
     onExpireRef.current = onExpire;
     onBackgroundRef.current = onBackground;
+    onTickRef.current = onTick;
   });
 
   const [snap, setSnap] = useState<Snapshot>(() => ({ timer: createTimer(durationMs), now: Date.now() }));
@@ -93,6 +104,18 @@ export function useGameClock(durationMs: number | null, onExpire: () => void, on
     [commit],
   );
 
+  const removeTime = useCallback(
+    (ms: number, minRemainingMs?: number) => {
+      if (finished.current) return 0;
+      const now = Date.now();
+      const before = timerRef.current;
+      const after = shrinkTimer(before, ms, now, minRemainingMs);
+      commit(after, now);
+      return (before.durationMs ?? 0) - (after.durationMs ?? 0);
+    },
+    [commit],
+  );
+
   const setRate = useCallback(
     (rate: number) => {
       if (finished.current) return;
@@ -115,6 +138,7 @@ export function useGameClock(durationMs: number | null, onExpire: () => void, on
         return;
       }
       setSnap({ timer: timerRef.current, now });
+      onTickRef.current?.(elapsedMs(timerRef.current, now));
     }, TICK_MS);
     return () => clearInterval(id);
   }, [running, commit]);
@@ -139,6 +163,7 @@ export function useGameClock(durationMs: number | null, onExpire: () => void, on
     pause,
     stop,
     addTime,
+    removeTime,
     setRate,
   };
 }
