@@ -3,56 +3,48 @@ import { Clock, Gamepad2, Gauge, Play, Swords, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 
+import { PowerRow, type PowerNote } from '@/components/duel/PowerRow';
 import { RivalDesk, type DeskState } from '@/components/duel/RivalDesk';
 import { GAME_BODIES } from '@/components/game/bodies';
+import { ComboGlow } from '@/components/game/ComboGlow';
 import { Countdown } from '@/components/game/Countdown';
 import { FeedbackToast, type FeedbackState } from '@/components/game/FeedbackToast';
-import { FloatAway, Hud, type HudPop } from '@/components/game/Hud';
+import { Hud, type HudPop } from '@/components/game/Hud';
 import type { AnswerExtra } from '@/components/game/types';
-import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
+import { PlusGate } from '@/components/plus/PlusGate';
+import { Mo } from '@/components/Mo';
+import { MATCH_MONSTER, Student, StudentFace } from '@/components/Student';
 import { Monster, type MonsterMood } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
 import {
   DUEL_MAX_POWER,
-  DUEL_START_POWER,
   DUEL_TIME_MS,
-  duelResult,
   getRival,
   isRivalUnlocked,
   nextRival,
-  playerHit,
-  push,
   rivalAnswers,
   rivalDelayMs,
-  rivalHit,
   type DuelResultKind,
   type Rival,
 } from '@/duel/rules';
 import { rivalQuestion } from '@/duel/rivalQuestions';
+import { botTug, pull, tugResult, type Tug } from '@/match/tug';
 import { getGame, isGameId, type GameDefinition } from '@/games/registry';
-import {
-  answerEvents,
-  applyAnswer,
-  comboMultiplier,
-  feedbackFor,
-  finalizeSession,
-  initialSession,
-  speedBonus,
-  type SessionState,
-} from '@/games/scoring';
+import { answerEvents, comboMultiplier, feedbackFor, finalizeSession, speedBonus } from '@/games/scoring';
 import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useGameClock } from '@/hooks/useGameClock';
 import { answerFeedback, haptic, playSound, preloadGameSounds } from '@/lib/feedback';
 import { noOutcome } from '@/progression/profile';
+import { canMeetRival } from '@/plus/access';
 import { useDuel } from '@/store/duel';
+import { useAccess } from '@/store/entitlements';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
 import { useSettings } from '@/store/settings';
-import { getMonster } from '@/story/chapters';
+import { getMonster } from '@/monsters/catalog';
 import { colors, fonts, palette, radius, shadows, spacing } from '@/theme/tokens';
 
 const LEVEL_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
@@ -71,12 +63,15 @@ export default function DuelScreen() {
   const rival = getRival(params.rival ?? '');
   const game = isGameId(params.game ?? '') ? getGame(params.game!) : undefined;
   const wins = useDuel((s) => s.wins);
+  const access = useAccess();
   const [phase, setPhase] = useState<Phase>(params.autostart === '1' ? 'countdown' : 'intro');
+
+  if (rival && !canMeetRival(access, rival.id)) return <PlusGate what={rival.name} backTo="/rivals" />;
 
   if (!rival || !game || !isRivalUnlocked(rival.id, wins)) {
     return (
       <Screen contentStyle={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-        <Mascot mood="curious" />
+        <Mo mood="curious" size={140} />
         <AppText variant="heading" center>
           {rival && game ? 'This rival is still locked.' : "Hmm, Mo can't find that duel."}
         </AppText>
@@ -92,7 +87,14 @@ export default function DuelScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: palette.coral.soft }}>
       {phase === 'countdown' ? (
-        <Countdown hue="coral" onDone={() => setPhase('playing')} />
+        <Countdown
+          hue="coral"
+          onDone={() => setPhase('playing')}
+          rival={{
+            name: rival.name,
+            art: <Monster monster={getMonster(rival.monsterId)} mood="freed" size={124} />,
+          }}
+        />
       ) : (
         <DuelRound rival={rival} game={game} />
       )}
@@ -100,7 +102,7 @@ export default function DuelScreen() {
   );
 }
 
-/** One-screen face-off: Mo vs the rival, their greeting, and what the duel is. */
+/** One-screen face-off: you and Mo vs the rival, their greeting, and what the duel is. */
 function DuelIntro({ rival, game, onStart }: { rival: Rival; game: GameDefinition; onStart: () => void }) {
   const monster = getMonster(rival.monsterId);
   return (
@@ -124,7 +126,7 @@ function DuelIntro({ rival, game, onStart }: { rival: Rival; game: GameDefinitio
 
       <View style={styles.faceoff}>
         <View style={styles.actor}>
-          <Mascot mood="excited" size={Math.round(124 * MO_MATCH_MONSTER)} />
+          <Student mood="excited" size={Math.round(124 * MATCH_MONSTER)} />
           <AppText variant="label" color={palette.lavender.deep} style={{ fontFamily: fonts.black }}>
             You & Mo
           </AppText>
@@ -174,12 +176,6 @@ function Chip({ icon: Icon, text }: { icon: typeof Clock; text: string }) {
   );
 }
 
-interface RivalNote {
-  id: number;
-  text: string;
-  good: boolean;
-}
-
 function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
   const monster = getMonster(rival.monsterId);
   const colorHelper = useSettings((s) => s.colorHelper);
@@ -187,13 +183,13 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
   const recordDuel = useDuel((s) => s.recordDuel);
   const setLast = useLastSession((s) => s.setLast);
 
-  const [session, setSession] = useState<SessionState>(initialSession);
-  const sessionRef = useRef(session);
-  const [power, setPower] = useState(DUEL_START_POWER);
-  const powerRef = useRef(DUEL_START_POWER);
-  const rivalStats = useRef({ correct: 0, attempts: 0, streak: 0 });
+  // You are side a, the rival is side b. The ref is the truth; the state is what's drawn.
+  const [tug, setTug] = useState<Tug>(botTug);
+  const tugRef = useRef(tug);
+  const session = tug.sides.a;
+  const power = tug.power;
   const [rivalTurn, setRivalTurn] = useState(0);
-  const [rivalNote, setRivalNote] = useState<RivalNote | null>(null);
+  const [rivalNote, setRivalNote] = useState<PowerNote | null>(null);
   const [desk, setDesk] = useState<DeskState | null>(null);
   const deskSeq = useRef(0);
   const [youPop, setYouPop] = useState<HudPop | null>(null);
@@ -221,8 +217,9 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
       if (finished.current) return;
       finished.current = true;
       const elapsed = clock.stop();
-      const kind = duelResult(powerRef.current, true)!;
-      const result = finalizeSession(sessionRef.current, {
+      const { power: finalPower, sides } = tugRef.current;
+      const kind = tugResult(tugRef.current, 'a', true)!;
+      const result = finalizeSession(sides.a, {
         gameId: game.id,
         mode: 'duel',
         difficulty: rival.difficulty,
@@ -231,17 +228,17 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
       });
       const outcome = result.attempts > 0 ? recordSession(result) : noOutcome(useProgress.getState().xp);
       const firstWin = kind === 'win' && (useDuel.getState().wins[rival.id] ?? 0) === 0;
-      if (result.attempts > 0 || rivalStats.current.attempts > 0) recordDuel(rival.id, kind);
+      if (result.attempts > 0 || sides.b.attempts > 0) recordDuel(rival.id, kind);
       setLast(result, outcome, {
         duel: {
           rivalId: rival.id,
           game: game.id,
           result: kind,
-          power: powerRef.current,
+          power: finalPower,
           playerCorrect: result.correct,
-          rivalCorrect: rivalStats.current.correct,
-          rivalAttempts: rivalStats.current.attempts,
-          knockout: !timeUp && (powerRef.current === 0 || powerRef.current === DUEL_MAX_POWER),
+          rivalCorrect: sides.b.correct,
+          rivalAttempts: sides.b.attempts,
+          knockout: !timeUp && (finalPower === 0 || finalPower === DUEL_MAX_POWER),
           unlockedRivalId: firstWin ? (nextRival(rival.id)?.id ?? null) : null,
         },
       });
@@ -255,7 +252,7 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
   });
 
   useEffect(() => {
-    preloadGameSounds();
+    preloadGameSounds([game.id]);
     clock.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -291,7 +288,7 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
 
   const { pause } = clock;
   const checkKnockout = useCallback(() => {
-    const kind = duelResult(powerRef.current, false);
+    const kind = tugResult(tugRef.current, 'a', false);
     if (!kind) return false;
     pause();
     setEnding(kind);
@@ -310,7 +307,7 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
   useEffect(() => {
     if (frozen) return;
     const delay = rivalDelayMs(rival, game.id, Math.random);
-    const question = rivalQuestion(game.id, rival.difficulty, rivalStats.current.correct, Math.random);
+    const question = rivalQuestion(game.id, rival.difficulty, tugRef.current.sides.b.correct, Math.random);
     const correct = rivalAnswers(rival, Math.random);
     const deskId = ++deskSeq.current;
     // Keep the last answer up for a moment, then show the new question for the rest of the think.
@@ -321,21 +318,16 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
     );
     const id = setTimeout(() => {
       if (finished.current) return;
-      const stats = rivalStats.current;
-      stats.attempts += 1;
+      const { tug: next, hit } = pull(tugRef.current, 'b', { correct, difficulty: rival.difficulty });
+      tugRef.current = next;
+      setTug(next);
       const pid = ++popId.current;
       setDesk({ id: deskId, question, status: correct ? 'right' : 'wrong', thinkMs: 0 });
       if (correct) {
-        stats.correct += 1;
-        stats.streak += 1;
-        const hit = rivalHit(stats.streak);
-        powerRef.current = push(powerRef.current, -hit);
-        setPower(powerRef.current);
         setRivalPop({ id: pid, text: `+${hit}` });
-        setRivalNote({ id: pid, text: hit > 1 ? `Combo! +${hit}` : 'Got one!', good: true });
+        setRivalNote({ id: pid, text: hit > 1 ? 'Combo!' : 'Got one!', good: true });
         checkKnockout();
       } else {
-        stats.streak = 0;
         setRivalNote({ id: pid, text: 'Missed!', good: false });
       }
       setRivalTurn((t) => t + 1);
@@ -348,18 +340,19 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
 
   const onAnswer = useCallback(
     (correct: boolean, extra?: AnswerExtra) => {
-      if (finished.current || duelResult(powerRef.current, false)) return;
-      const prev = sessionRef.current;
+      if (finished.current || tugResult(tugRef.current, 'a', false)) return;
+      const prev = tugRef.current.sides.a;
       const quick = correct ? speedBonus(extra?.answerMs) : 0;
-      const next = applyAnswer(prev, {
+      const { tug: pulled, hit } = pull(tugRef.current, 'a', {
         correct,
         difficulty: rival.difficulty,
         ...extra,
         bonus: (extra?.bonus ?? 0) + quick,
       });
+      const next = pulled.sides.a;
       const events = answerEvents(prev, next, false);
-      sessionRef.current = next;
-      setSession(next);
+      tugRef.current = pulled;
+      setTug(pulled);
       answerFeedback(correct, next.streak);
       if (events.gained > 0) setScorePop({ id: next.attempts, text: `+${events.gained}` });
       const id = next.attempts;
@@ -367,9 +360,6 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
         setFeedback({ id, tone: 'gentle', text: feedbackFor(false, next.streak, Math.random) });
         return;
       }
-      const hit = playerHit(next.streak);
-      powerRef.current = push(powerRef.current, hit);
-      setPower(powerRef.current);
       setYouPop({ id: ++popId.current, text: `+${hit}` });
       setRivalMood('hit');
       setHitKey((k) => k + 1);
@@ -425,7 +415,7 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen background={palette.coral.soft} decorated={false} tight={short}>
+      <Screen background={palette.coral.soft} decorated={false} tight={short} contentStyle={styles.fill}>
         <Hud
           hue="coral"
           remainingMs={clock.remaining}
@@ -439,34 +429,26 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
           onClose={openLeave}
         />
 
-        <View>
-          <View style={styles.bars}>
-            <PowerRow
-              avatar={<Mascot mood={ending === 'lose' ? 'encouraging' : 'happy'} size={40} animated={false} />}
-              name="You"
-              power={power}
-              hue="lavender"
-              pop={youPop}
-              note={null}
-            />
-            <PowerRow
-              avatar={
-                <Monster monster={monster} mood={rivalMood} size={40} hitKey={hitKey} animated={false} friendly />
-              }
-              name={rival.name}
-              power={rivalPower}
-              hue="coral"
-              pop={rivalPop}
-              note={rivalNote}
-              below={<RivalDesk name={rival.name} desk={desk} paused={frozen} colorHelper={colorHelper} />}
-            />
-          </View>
-          {short ? (
-            // No room for its own row on small phones: the toast floats over the bars.
-            <View style={styles.toastOver} pointerEvents="none">
-              <FeedbackToast feedback={feedback} />
-            </View>
-          ) : null}
+        <View style={styles.bars}>
+          <PowerRow
+            avatar={<StudentFace mood={ending === 'lose' ? 'encouraging' : 'happy'} size={40} cheerKey={youPop?.id} />}
+            name="You"
+            power={power}
+            hue="lavender"
+            pop={youPop}
+            note={null}
+            // Small phones have no room for a row of its own.
+            says={short ? feedback : null}
+          />
+          <PowerRow
+            avatar={<Monster monster={monster} mood={rivalMood} size={40} hitKey={hitKey} animated={false} friendly />}
+            name={rival.name}
+            power={rivalPower}
+            hue="coral"
+            pop={rivalPop}
+            note={rivalNote}
+            below={<RivalDesk name={rival.name} desk={desk} paused={frozen} colorHelper={colorHelper} />}
+          />
         </View>
 
         {short ? null : <FeedbackToast feedback={feedback} />}
@@ -479,6 +461,8 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
           onAnswer={onAnswer}
         />
       </Screen>
+
+      <ComboGlow multiplier={comboMultiplier(session.streak)} />
 
       {paused && !leaving ? (
         <View style={styles.overlay} accessibilityViewIsModal>
@@ -507,70 +491,14 @@ function DuelRound({ rival, game }: { rival: Rival; game: GameDefinition }) {
           setLeaving(false);
           toLobby();
         }}>
-        <Mascot mood="encouraging" size={96} animated={false} />
+        <Mo mood="encouraging" size={96} animated={false} />
       </Dialog>
     </View>
   );
 }
 
-function PowerRow({
-  avatar,
-  name,
-  power,
-  hue,
-  pop,
-  note,
-  below,
-}: {
-  avatar: React.ReactNode;
-  name: string;
-  power: number;
-  hue: 'lavender' | 'coral';
-  pop: HudPop | null;
-  note: RivalNote | null;
-  /** Extra content under the bar (the rival's desk). */
-  below?: React.ReactNode;
-}) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.avatar}>{avatar}</View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={styles.rowHead}>
-          <AppText variant="label" numberOfLines={1} style={{ flex: 1, fontFamily: fonts.black }}>
-            {name}
-          </AppText>
-          {note ? (
-            <AppText
-              variant="caption"
-              color={note.good ? palette.coral.deep : colors.textMuted}
-              style={{ fontFamily: fonts.heavy }}
-              accessibilityLiveRegion="polite">
-              {note.text}
-            </AppText>
-          ) : null}
-          <AppText
-            variant="caption"
-            color={colors.textMuted}
-            style={{ fontFamily: fonts.bold, minWidth: 34, textAlign: 'right' }}>
-            {`${power}/${DUEL_MAX_POWER}`}
-          </AppText>
-        </View>
-        <View>
-          <ProgressBar
-            value={power / DUEL_MAX_POWER}
-            hue={hue}
-            height={12}
-            label={`${name} power: ${power} of ${DUEL_MAX_POWER}`}
-          />
-          {pop ? <FloatAway key={pop.id} text={pop.text} color={palette[hue].deep} /> : null}
-        </View>
-        {below}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  fill: { flexGrow: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   round: {
     width: 48,
@@ -629,10 +557,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     gap: 6,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  toastOver: { ...StyleSheet.absoluteFill, justifyContent: 'center', zIndex: 5 },
-  avatar: { width: 40, height: 40 },
-  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   overlay: {
     ...StyleSheet.absoluteFill,
     padding: spacing.xl,

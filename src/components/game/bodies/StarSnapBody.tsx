@@ -10,7 +10,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Polyline } from 'react-native-svg';
 
 import {
   MAX_SKY_LEVEL,
@@ -18,21 +18,27 @@ import {
   checkTap,
   generateStarRound,
   patternBonus,
+  turnedCell,
   type StarRound,
 } from '@/games/logic/starPattern';
 import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useReduceMotion } from '@/hooks/useMotion';
-import { haptic } from '@/lib/feedback';
+import { playSound, stepFeedback } from '@/lib/feedback';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
 import { AppText } from '../../ui/AppText';
-import { Prompt } from '../Layout';
+import { Prompt, Round } from '../Layout';
+import { Scene } from '../Scene';
 import type { GameBodyProps } from '../types';
 
 function gridRows(columns: number): number[][] {
   return Array.from({ length: columns }, (_, r) => Array.from({ length: columns }, (_, c) => r * columns + c));
 }
 
-type Phase = 'idle' | 'ready' | 'show' | 'recall' | 'done';
+type Phase = 'idle' | 'ready' | 'show' | 'turn' | 'recall' | 'done';
+
+/** How long the sky takes to make its quarter turn, with a moment to take it in. */
+const TURN_MS = 620;
+const TURN_REST_MS = 280;
 
 interface StarState {
   phase: Phase;
@@ -51,8 +57,9 @@ interface StarState {
 const IDLE: StarState = { phase: 'idle', round: null, step: 0, blank: false, found: [], miss: null, levelUp: null };
 
 /**
- * Star Snap: stars light up, then hide — tap every tile where one was.
- * Sky levels add bigger skies, more stars, decoy clouds, ordered stars and drifting fog.
+ * Star Snap: stars light up, then hide — tap every tile where one was, and watch your own
+ * constellation being drawn. Sky levels add bigger skies, more stars, decoy clouds, ordered
+ * stars, a sky that turns, and drifting fog.
  */
 export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: GameBodyProps) {
   const reduceMotion = useReduceMotion();
@@ -62,6 +69,7 @@ export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: Gam
   const onAnswerRef = useRef(onAnswer);
   const progressRef = useRef(correctSoFar);
   const lastLevel = useRef(0);
+  const [area, setArea] = useState({ width: 0, height: 0 });
   useEffect(() => {
     onAnswerRef.current = onAnswer;
     progressRef.current = correctSoFar;
@@ -98,7 +106,10 @@ export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: Gam
         const round = s.round!;
         if (!round.ordered) {
           ms = round.showMs;
-          run = () => update({ ...stateRef.current, phase: 'recall' });
+          run = () => {
+            if (round.turns) playSound('whoosh');
+            update({ ...stateRef.current, phase: round.turns ? 'turn' : 'recall' });
+          };
         } else if (s.blank) {
           ms = 160;
           run = () => update({ ...stateRef.current, step: stateRef.current.step + 1, blank: false });
@@ -113,8 +124,12 @@ export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: Gam
         }
         break;
       }
+      case 'turn':
+        ms = TURN_MS + TURN_REST_MS;
+        run = () => update({ ...stateRef.current, phase: 'recall' });
+        break;
       case 'done':
-        ms = s.miss !== null ? 1500 : 700;
+        ms = s.miss !== null ? 1500 : 850;
         run = startRound;
         break;
       default:
@@ -139,7 +154,7 @@ export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: Gam
       update({ ...s, found, phase: 'done', miss: null });
       onAnswerRef.current(true, { sequenceLength: s.round.stars.length, bonus: patternBonus(s.round) });
     } else {
-      haptic('tap');
+      stepFeedback(found.length);
       update({ ...s, found });
     }
   };
@@ -149,97 +164,178 @@ export function StarSnapBody({ difficulty, paused, correctSoFar, onAnswer }: Gam
   const columns = round?.columns ?? 3;
   const level = round?.level ?? 1;
   const total = round?.stars.length ?? 0;
-  const art = columns === 5 ? 34 : columns === 4 ? 46 : 64;
-  const gap = columns === 5 ? spacing.xs : spacing.sm;
+  const gap = columns === 5 ? 6 : columns === 4 ? 8 : spacing.sm;
+  // As big a square as fits, so the whole sky is always in view.
+  const high = Math.floor(Math.min(area.width, area.height));
+  // In a low space the tiles get wider, which is easier to tap. A sky that turns has to stay square.
+  const wide = round?.turns ? high : Math.floor(Math.min(area.width, high * 1.35));
+  const tile = (length: number) => (length - PANEL * 2 - gap * (columns - 1)) / columns;
+  const art = Math.round(tile(high) * 0.74);
+
+  // Tiles keep their own places; it's the board that turns, so a tap always lands on the right one.
+  const turned = !!round?.turns && (state.phase === 'turn' || state.phase === 'recall' || state.phase === 'done');
+  const angle = useSharedValue(0);
+  useEffect(() => {
+    const to = turned ? 90 : 0;
+    angle.set(turned && !reduceMotion ? withTiming(to, { duration: TURN_MS, easing: Easing.inOut(Easing.cubic) }) : to);
+  }, [turned, reduceMotion, angle]);
+  const boardStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.get()}deg` }] }));
+  const upright = turned ? { transform: [{ rotate: '-90deg' }] } : null;
+  const nameOf = (cell: number) => {
+    const at = turned ? turnedCell(cell, columns) : cell;
+    return `Tile row ${Math.floor(at / columns) + 1}, column ${(at % columns) + 1}`;
+  };
+  const middle = (place: number, length: number) => PANEL + place * (tile(length) + gap) + tile(length) / 2;
 
   let message = 'Get ready…';
   if (paused) message = 'Paused';
-  else if (phase === 'ready') message = state.levelUp ?? (round?.ordered ? 'Watch the order…' : 'Watch the stars…');
+  else if (phase === 'ready')
+    message =
+      state.levelUp ??
+      (round?.ordered ? 'Watch the order…' : round?.turns ? 'Watch the stars, and the moon…' : 'Watch the stars…');
+  else if (phase === 'turn') message = 'The sky is turning!';
   else if (phase === 'show')
     message = round?.ordered
       ? 'Watch the order!'
       : round && round.clouds.length > 0
         ? 'Remember the stars, not the clouds!'
-        : 'Remember where the stars are!';
+        : 'Remember the stars!';
   else if (phase === 'recall')
     message = round?.ordered
       ? `Tap them in order: ${state.found.length}/${total}`
-      : `Tap the stars: ${state.found.length}/${total}`;
+      : round?.turns
+        ? `Where are they now? ${state.found.length}/${total}`
+        : `Tap the stars: ${state.found.length}/${total}`;
   else if (phase === 'done')
     message =
-      state.miss !== null ? 'So close! Here’s where they were.' : total >= 6 ? 'Superstar memory!' : 'All found!';
+      state.miss !== null
+        ? 'So close! Here’s where they were.'
+        : total >= 6
+          ? 'Superstar memory!'
+          : 'You drew a constellation!';
 
   return (
-    <View style={{ gap: short ? spacing.sm : spacing.lg }}>
+    <Round>
       <Prompt>{message}</Prompt>
-      <View style={[styles.grid, { gap }]}>
-        {gridRows(columns).map((row) => (
-          <View key={`${columns}-${row[0]}`} style={[styles.row, { gap }]}>
-            {row.map((cell) => {
-              const isStar = !!round?.stars.includes(cell);
-              const showStar =
-                phase === 'show' && isStar && (!round!.ordered || (!state.blank && round!.stars[state.step] === cell));
-              const showCloud = phase === 'show' && !!round?.clouds.includes(cell);
-              const found = (phase === 'recall' || phase === 'done') && state.found.includes(cell);
-              const solved = phase === 'done' && state.miss === null && isStar;
-              const ghost = phase === 'done' && state.miss !== null && isStar && !found;
-              const wrong = phase === 'done' && state.miss === cell;
-              const order = round?.ordered && (found || solved) ? round.stars.indexOf(cell) + 1 : null;
-              return (
-                <Pressable
-                  key={cell}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    showStar
-                      ? 'Star'
-                      : showCloud
-                        ? 'Sleepy cloud'
-                        : found || solved
-                          ? 'Found star'
-                          : ghost
-                            ? 'Missed star'
-                            : wrong
-                              ? 'Not a star'
-                              : `Tile row ${Math.floor(cell / columns) + 1}, column ${(cell % columns) + 1}`
-                  }
-                  disabled={phase !== 'recall'}
-                  onPress={() => tap(cell)}
-                  style={[
-                    styles.cell,
-                    columns === 4 && styles.cellSmall,
-                    columns === 5 && styles.cellTiny,
-                    showStar && { backgroundColor: palette.sunshine.soft, borderColor: palette.sunshine.base },
-                    showCloud && { backgroundColor: '#E7E9F5', borderColor: '#B9BED8' },
-                    (found || solved) && { backgroundColor: palette.mint.soft, borderColor: palette.mint.base },
-                    ghost && { borderColor: palette.sunshine.base },
-                    wrong && { backgroundColor: palette.coral.soft, borderColor: palette.coral.base },
-                  ]}>
-                  {showStar || showCloud ? (
-                    <Animated.View key={`${state.step}`} entering={reduceMotion ? undefined : ZoomIn.duration(140)}>
-                      {showCloud ? <Cloud size={art} /> : <Star size={art} />}
-                    </Animated.View>
-                  ) : found || solved ? (
-                    <Caught size={art} order={order} />
-                  ) : ghost ? (
-                    <View style={{ opacity: 0.5 }}>
-                      <Star size={art * 0.8} />
-                    </View>
-                  ) : wrong ? (
-                    <Oops size={art} />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-        {round && round.fog > 0 && phase === 'show' && !reduceMotion ? <Fog thick={round.fog === 2} /> : null}
+      <View
+        style={[styles.area, { minHeight: short ? 200 : 260 }]}
+        onLayout={(e) => setArea({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+        {high > 0 ? (
+          <Animated.View style={[styles.board, { width: wide, height: high, gap }, boardStyle]}>
+            <View style={styles.night}>
+              <Scene name="sky" />
+            </View>
+            {gridRows(columns).map((row) => (
+              <View key={`${columns}-${row[0]}`} style={[styles.row, { gap }]}>
+                {row.map((cell) => {
+                  const isStar = !!round?.stars.includes(cell);
+                  const showStar =
+                    phase === 'show' &&
+                    isStar &&
+                    (!round!.ordered || (!state.blank && round!.stars[state.step] === cell));
+                  const showCloud = phase === 'show' && !!round?.clouds.includes(cell);
+                  const found = (phase === 'recall' || phase === 'done') && state.found.includes(cell);
+                  const solved = phase === 'done' && state.miss === null && isStar;
+                  const ghost = phase === 'done' && state.miss !== null && isStar && !found;
+                  const wrong = phase === 'done' && state.miss === cell;
+                  const order = round?.ordered && (found || solved) ? round.stars.indexOf(cell) + 1 : null;
+                  return (
+                    <Pressable
+                      key={cell}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        showStar
+                          ? 'Star'
+                          : showCloud
+                            ? 'Sleepy cloud'
+                            : found || solved
+                              ? 'Found star'
+                              : ghost
+                                ? 'Missed star'
+                                : wrong
+                                  ? 'Not a star'
+                                  : nameOf(cell)
+                      }
+                      disabled={phase !== 'recall'}
+                      onPress={() => tap(cell)}
+                      style={[
+                        styles.cell,
+                        columns === 4 && styles.cellSmall,
+                        columns === 5 && styles.cellTiny,
+                        showStar && { backgroundColor: palette.sunshine.soft, borderColor: palette.sunshine.base },
+                        showCloud && { backgroundColor: '#E7E9F5', borderColor: '#B9BED8' },
+                        (found || solved) && { backgroundColor: palette.mint.soft, borderColor: palette.mint.base },
+                        ghost && { borderColor: palette.sunshine.base },
+                        wrong && { backgroundColor: palette.coral.soft, borderColor: palette.coral.base },
+                      ]}>
+                      {showStar || showCloud ? (
+                        <Animated.View key={`${state.step}`} entering={reduceMotion ? undefined : ZoomIn.duration(140)}>
+                          {showCloud ? <Cloud size={art} /> : <Star size={art} />}
+                        </Animated.View>
+                      ) : found || solved ? (
+                        <View style={upright}>
+                          <Caught size={art} order={order} />
+                        </View>
+                      ) : ghost ? (
+                        <View style={[{ opacity: 0.5 }, upright]}>
+                          <Star size={art * 0.8} />
+                        </View>
+                      ) : wrong ? (
+                        <Oops size={art} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+            {(phase === 'recall' || phase === 'done') && state.found.length > 1 ? (
+              <Svg width={wide} height={high} style={StyleSheet.absoluteFill} pointerEvents="none">
+                <Polyline
+                  points={state.found
+                    .map((cell) => `${middle(cell % columns, wide)},${middle(Math.floor(cell / columns), high)}`)
+                    .join(' ')}
+                  stroke={phase === 'done' && state.miss === null ? palette.sunshine.base : '#FFFFFF'}
+                  strokeOpacity={0.75}
+                  strokeWidth={phase === 'done' && state.miss === null ? 5 : 3}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </Svg>
+            ) : null}
+            {round?.turns ? <Moon /> : null}
+            {round && round.fog > 0 && phase === 'show' && !reduceMotion ? <Fog thick={round.fog === 2} /> : null}
+          </Animated.View>
+        ) : null}
       </View>
       <View style={styles.footer}>
         <SkyMeter level={level} />
         <AppText variant="caption" color={colors.textMuted} style={{ flexShrink: 1 }} numberOfLines={2}>
-          {round?.ordered ? 'Tap in the same order they lit up.' : 'Tap every tile where a star was.'}
+          {round?.ordered
+            ? 'Tap in the same order they lit up.'
+            : round?.turns
+              ? 'The moon shows which way it turned.'
+              : 'Tap every tile where a star was.'}
         </AppText>
       </View>
+    </Round>
+  );
+}
+
+/** Sits on one corner of the sky, so you can see how it turned. */
+function Moon() {
+  return (
+    <View
+      style={styles.moon}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants">
+      <Svg width={34} height={34} viewBox="0 0 48 48">
+        <Circle cx={24} cy={24} r={20} fill="#FFF6D6" stroke={palette.peach.base} strokeWidth={3} />
+        <Circle cx={17} cy={19} r={4} fill="#F3DFA2" />
+        <Circle cx={31} cy={29} r={5} fill="#F3DFA2" />
+        <Circle cx={29} cy={15} r={2.5} fill="#F3DFA2" />
+      </Svg>
     </View>
   );
 }
@@ -405,8 +501,14 @@ function Cloud({ size }: { size: number }) {
   );
 }
 
+/** Room between the edge of the night sky and its tiles. */
+const PANEL = 10;
+
 const styles = StyleSheet.create({
-  grid: { gap: spacing.sm },
+  area: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
+  board: { padding: PANEL },
+  night: { ...StyleSheet.absoluteFill, borderRadius: radius.lg, overflow: 'hidden' },
+  moon: { position: 'absolute', top: -9, left: -9 },
   order: { fontFamily: fonts.black, textAlign: 'center', textAlignVertical: 'center', lineHeight: undefined },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   meter: {
@@ -422,14 +524,13 @@ const styles = StyleSheet.create({
   puff: { position: 'absolute' },
   cellSmall: { borderRadius: radius.md, borderWidth: 2.5 },
   cellTiny: { borderRadius: radius.sm, borderWidth: 2 },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  row: { flex: 1, flexDirection: 'row' },
   cell: {
     flex: 1,
-    aspectRatio: 1,
     borderRadius: radius.lg,
-    backgroundColor: colors.stage,
+    backgroundColor: 'rgba(255,255,255,0.09)',
     borderWidth: 3,
-    borderColor: colors.stageSoft,
+    borderColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },

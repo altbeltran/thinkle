@@ -9,6 +9,8 @@ export interface ProgressBarProps {
   /** 0–1 */
   value: number;
   hue?: Hue;
+  /** For a color outside the hues, such as a rank's. */
+  color?: string;
   height?: number;
   /** Read by screen readers, e.g. "Level progress". */
   label: string;
@@ -20,6 +22,7 @@ export interface ProgressBarProps {
 export function ProgressBar({
   value,
   hue = 'lavender',
+  color = palette[hue].base,
   height = 14,
   label,
   trackColor,
@@ -42,7 +45,7 @@ export function ProgressBar({
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
       style={[styles.track, { height, borderRadius: height, backgroundColor: trackColor ?? colors.surfaceMuted }]}>
-      <Animated.View style={[styles.fill, { borderRadius: height, backgroundColor: palette[hue].base }, fillStyle]}>
+      <Animated.View style={[styles.fill, { borderRadius: height, backgroundColor: color }, fillStyle]}>
         <View style={[styles.shine, { borderRadius: height }]} />
       </Animated.View>
     </View>

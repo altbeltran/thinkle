@@ -1,6 +1,14 @@
 import { comboMultiplier } from '@/games/scoring';
 import type { GameId } from '@/games/types';
-import { ALL_LEVELS, CHAPTERS, type Chapter, type StoryLevel } from './chapters';
+import {
+  BONUS_CHAPTERS,
+  BONUS_LEVELS,
+  CHAPTERS,
+  STORY_CHAPTERS,
+  STORY_LEVELS,
+  type Chapter,
+  type StoryLevel,
+} from './chapters';
 
 /** Stars earned per level id (0 = not cleared yet). */
 export type StarMap = Record<string, number>;
@@ -31,16 +39,21 @@ export function starsFor(won: boolean, remainingMs: number, timeMs: number): num
   return 1;
 }
 
-export function levelIndex(id: string): number {
-  return ALL_LEVELS.findIndex((l) => l.id === id);
+/** The levels before and after this one: the main story and the bonus lands are two separate paths. */
+function pathOf(id: string): StoryLevel[] {
+  return BONUS_LEVELS.some((l) => l.id === id) ? BONUS_LEVELS : STORY_LEVELS;
 }
 
-/** The first level is always open; every other level opens once the one before it is cleared. */
+/**
+ * The first level of each path is always open; every other level opens once the one before it is cleared.
+ * A level someone has already beaten stays open, even when an update adds new levels in front of it.
+ */
 export function isUnlocked(id: string, stars: StarMap): boolean {
-  const i = levelIndex(id);
+  const path = pathOf(id);
+  const i = path.findIndex((l) => l.id === id);
   if (i < 0) return false;
-  if (i === 0) return true;
-  return (stars[ALL_LEVELS[i - 1].id] ?? 0) > 0;
+  if (i === 0 || (stars[id] ?? 0) > 0) return true;
+  return (stars[path[i - 1].id] ?? 0) > 0;
 }
 
 export function isChapterUnlocked(chapter: Chapter, stars: StarMap): boolean {
@@ -48,31 +61,37 @@ export function isChapterUnlocked(chapter: Chapter, stars: StarMap): boolean {
 }
 
 export function nextLevelId(id: string): string | null {
-  const i = levelIndex(id);
-  return i >= 0 && i + 1 < ALL_LEVELS.length ? ALL_LEVELS[i + 1].id : null;
+  const path = pathOf(id);
+  const i = path.findIndex((l) => l.id === id);
+  return i >= 0 && i + 1 < path.length ? path[i + 1].id : null;
 }
 
-/** Where to continue: the first level not cleared yet (or the final boss once all are done). */
-export function currentLevel(stars: StarMap): StoryLevel {
-  return ALL_LEVELS.find((l) => !(stars[l.id] > 0)) ?? ALL_LEVELS[ALL_LEVELS.length - 1];
+/** The land whose last level opens this one, if any. */
+export function landBefore(chapter: Chapter): Chapter | null {
+  const path = chapter.bonus ? BONUS_CHAPTERS : STORY_CHAPTERS;
+  return path[path.indexOf(chapter) - 1] ?? null;
+}
+
+/** The level to suggest in an open land: the first unbeaten one, then the first without all its stars. */
+export function nextInLand(chapter: Chapter, stars: StarMap): StoryLevel {
+  const { levels } = chapter;
+  return (
+    levels.find((l) => !((stars[l.id] ?? 0) > 0)) ?? levels.find((l) => stars[l.id] < 3) ?? levels[levels.length - 1]
+  );
 }
 
 export function chapterStars(chapter: Chapter, stars: StarMap): { earned: number; max: number } {
-  return {
-    earned: chapter.levels.reduce((sum, l) => sum + (stars[l.id] ?? 0), 0),
-    max: chapter.levels.length * 3,
-  };
+  return totalStars(stars, [chapter]);
 }
 
-export function totalStars(stars: StarMap): { earned: number; max: number } {
-  return {
-    earned: ALL_LEVELS.reduce((sum, l) => sum + (stars[l.id] ?? 0), 0),
-    max: ALL_LEVELS.length * 3,
-  };
+export function totalStars(stars: StarMap, lands: Chapter[] = STORY_CHAPTERS): { earned: number; max: number } {
+  const levels = lands.flatMap((c) => c.levels);
+  return { earned: levels.reduce((sum, l) => sum + (stars[l.id] ?? 0), 0), max: levels.length * 3 };
 }
 
+/** The story ends when the Brain Fog is cleared. Bonus lands are extra. */
 export function isStoryComplete(stars: StarMap): boolean {
-  return ALL_LEVELS.every((l) => (stars[l.id] ?? 0) > 0);
+  return STORY_LEVELS.some((l) => l.boss === 'final' && (stars[l.id] ?? 0) > 0);
 }
 
 export interface StoryOutcome {
@@ -86,7 +105,7 @@ export interface StoryOutcome {
   improved: boolean;
   /** The level this win just opened, if any. */
   unlockedLevelId: string | null;
-  /** A boss was beaten for the first time, opening a new land (or finishing the story). */
+  /** The last level of a land was beaten for the first time, winning its key or finishing the story. */
   chapterCleared: boolean;
   storyComplete: boolean;
   damage: number;
@@ -106,7 +125,6 @@ export function storyOutcome(
   const stars = starsFor(won, remainingMs, level.timeMs);
   const previousStars = previous[level.id] ?? 0;
   const firstClear = won && previousStars === 0;
-  const after: StarMap = { ...previous, [level.id]: Math.max(previousStars, stars) };
   const next = nextLevelId(level.id);
   return {
     levelId: level.id,
@@ -116,13 +134,11 @@ export function storyOutcome(
     firstClear,
     improved: stars > previousStars,
     unlockedLevelId: firstClear && next ? next : null,
-    chapterCleared: firstClear && level.boss,
-    storyComplete: firstClear && isStoryComplete(after),
+    chapterCleared: firstClear && CHAPTERS.some((c) => c.levels[c.levels.length - 1].id === level.id),
+    storyComplete: firstClear && level.boss === 'final',
     damage: Math.min(damage, level.hp),
     hp: level.hp,
     remainingMs,
     elapsedMs,
   };
 }
-
-export { CHAPTERS };

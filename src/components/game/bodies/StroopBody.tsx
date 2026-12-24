@@ -1,22 +1,26 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { getColor } from '@/games/colors';
 import { INK_LEVEL_NAMES, MAX_INK_LEVEL, generateStroopRound, type StroopPrompt } from '@/games/logic/stroop';
 import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useReduceMotion } from '@/hooks/useMotion';
+import { playSound } from '@/lib/feedback';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
 import { AppText } from '../../ui/AppText';
-import { AnswerButton } from '../AnswerButton';
 import { ColorSymbol } from '../ColorSymbol';
-import { OptionGrid, Stage } from '../Layout';
+import { Round, Stage } from '../Layout';
+import { PaintPot } from '../PaintPot';
 import type { GameBodyProps } from '../types';
 import { useChoiceRounds } from '../useChoiceRounds';
 
@@ -47,62 +51,207 @@ function describe(p: StroopPrompt): string {
   return p.paintKey ? `${base}, on a ${getColor(p.paintKey).name.toLowerCase()} paint splash` : base;
 }
 
+/** Lets the word land in the pot before the next question slides in. */
+const DROP_MS = 200;
+
+/**
+ * Ink Trick: drag the word into the paint pot that answers the question, or just tap the pot.
+ * Either way the word ends up in the pot.
+ */
 export function StroopBody({ difficulty, paused, correctSoFar, colorHelper, onAnswer }: GameBodyProps) {
   const { short } = useCompactLayout();
-  const { round, roundKey, answer, stateOf } = useChoiceRounds(
+  const reduceMotion = useReduceMotion();
+  const { round, roundKey, answer, stateOf, picked, answered, wasCorrect } = useChoiceRounds(
     () => generateStroopRound(difficulty, Math.random, correctSoFar),
     onAnswer,
     paused,
   );
   const p = round.prompt;
+  const { options } = round;
   const look = ASK_LOOK[p.ask];
   const double = !!(p.other && p.target);
   const top = double && p.target === 'bottom' ? p.other! : p;
   const bottom = double ? (p.target === 'bottom' ? p : p.other!) : null;
 
+  // Where the scene and the row of pots are, so the word knows which pot it hangs over.
+  const [stage, setStage] = useState<Box>(NO_BOX);
+  const [row, setRow] = useState<Box>(NO_BOX);
+  const home = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+  const count = options.length;
+  const tall = stage.height >= 240;
+  // The longest word, ORANGE, is 4.8 times as wide as its letters are big, and it has to fit on the narrowest phone.
+  // All words get the same size, so the size never gives anything away.
+  const fit = (most: number, around = 0) =>
+    stage.width
+      ? Math.min(most, Math.floor((stage.width - 78 - around - (colorHelper ? 12 : 0)) / (colorHelper ? 5.35 : 4.85)))
+      : most;
+
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const held = useSharedValue(0);
+  const gone = useSharedValue(0);
+  const over = useSharedValue(-1);
+  // Over a pot the word gets small and floats above the finger, so the pots stay in view.
+  const near = useSharedValue(0);
+  const [holding, setHolding] = useState(false);
+
+  // A new question starts back in the middle of the scene, before anyone sees it.
+  useLayoutEffect(() => {
+    x.set(0);
+    y.set(0);
+    gone.set(0);
+    over.set(-1);
+  }, [roundKey, x, y, gone, over]);
+
+  // The word drops into the chosen pot; after a miss it hops back out.
+  const pickedIndex = options.findIndex((o) => o.id === picked);
+  const missed = answered && !wasCorrect;
+  const potX = row.x + (row.width / count) * (pickedIndex + 0.5) - home.x;
+  const potY = row.y + 14 - home.y;
+  useEffect(() => {
+    if (pickedIndex < 0) return;
+    if (reduceMotion) {
+      // No flying: the word simply goes back to its place, so the pots stay readable.
+      x.set(0);
+      y.set(0);
+      return;
+    }
+    if (missed) {
+      const there = { duration: DROP_MS };
+      const back = { damping: 13, stiffness: 170 };
+      x.set(withSequence(withTiming(potX, there), withSpring(0, back)));
+      y.set(withSequence(withTiming(potY, there), withSpring(0, back)));
+      gone.set(withSequence(withTiming(1, there), withTiming(0, { duration: 160 })));
+      return;
+    }
+    x.set(withTiming(potX, { duration: DROP_MS }));
+    y.set(withTiming(potY, { duration: DROP_MS, easing: Easing.in(Easing.quad) }));
+    gone.set(withTiming(1, { duration: DROP_MS }));
+  }, [pickedIndex, missed, reduceMotion, potX, potY, x, y, gone]);
+
+  const choose = (index: number) => {
+    playSound('splash');
+    answer(options[index].id);
+  };
+
+  const potUnder = (dx: number, dy: number) => {
+    'worklet';
+    const px = home.x + dx - row.x;
+    const py = home.y + dy;
+    if (py < row.y - 34 || px < 0 || px > row.width) return -1;
+    return Math.min(count - 1, Math.floor((px / row.width) * count));
+  };
+  const drag = usePanGesture({
+    enabled: !paused && picked === null,
+    minDistance: 6,
+    onActivate: () => {
+      'worklet';
+      held.set(withSpring(1));
+      scheduleOnRN(setHolding, true);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      x.set(e.translationX);
+      y.set(e.translationY);
+      const pot = potUnder(e.translationX, e.translationY);
+      if (pot >= 0 !== over.get() >= 0) near.set(withTiming(pot >= 0 ? 1 : 0, { duration: 130 }));
+      over.set(pot);
+    },
+    onDeactivate: () => {
+      'worklet';
+      const index = over.get();
+      over.set(-1);
+      near.set(withTiming(0, { duration: DROP_MS }));
+      held.set(withTiming(0, { duration: 120 }));
+      scheduleOnRN(setHolding, false);
+      if (index >= 0) {
+        scheduleOnRN(choose, index);
+      } else {
+        x.set(withSpring(0, { damping: 14, stiffness: 200 }));
+        y.set(withSpring(0, { damping: 14, stiffness: 200 }));
+      }
+    },
+  });
+  const card = useAnimatedStyle(() => ({
+    opacity: 1 - gone.get(),
+    transform: [
+      { translateX: x.get() },
+      { translateY: y.get() - near.get() * 58 },
+      { scale: (1 + held.get() * 0.06) * (1 - gone.get() * 0.65) * (1 - near.get() * 0.45) },
+    ],
+  }));
+
   return (
-    <View style={{ gap: short ? spacing.sm : spacing.md }}>
-      <View accessibilityLiveRegion="polite" style={[styles.ask, { backgroundColor: look.hue.soft }]}>
-        <AppText variant="subheading" color={look.hue.deep} style={{ fontFamily: fonts.black }} numberOfLines={1}>
-          {question(p)}
-        </AppText>
-      </View>
-      <Stage roundKey={roundKey}>
-        <View accessible accessibilityLabel={describe(p)} style={styles.words}>
-          {double ? (
-            <>
-              <InkWord {...top} size={42} colorHelper={colorHelper} dim={p.target !== 'top'} />
-              <InkWord {...bottom!} size={42} colorHelper={colorHelper} dim={p.target !== 'bottom'} />
-            </>
-          ) : p.paintKey ? (
-            <PaintSplash paintKey={p.paintKey} colorHelper={colorHelper}>
-              <InkWord {...p} size={50} colorHelper={colorHelper} onPaint />
-            </PaintSplash>
-          ) : (
-            <InkWord {...p} size={56} colorHelper={colorHelper} />
-          )}
+    <GestureHandlerRootView style={styles.root}>
+      <Round>
+        <View accessibilityLiveRegion="polite" style={[styles.ask, { backgroundColor: look.hue.soft }]}>
+          <AppText variant="subheading" color={look.hue.deep} style={{ fontFamily: fonts.black }} numberOfLines={1}>
+            {question(p)}
+          </AppText>
         </View>
-      </Stage>
-      {/* Five answers sit in three columns, so the grid stays two rows tall. */}
-      <OptionGrid columns={round.options.length > 4 ? 3 : 2}>
-        {round.options.map((o) => (
-          <AnswerButton
-            key={`${p.wordKey}${p.inkKey}${p.paintKey ?? ''}${p.other?.wordKey ?? ''}-${o.id}`}
-            option={o}
-            state={stateOf(o.id)}
-            onPress={() => answer(o.id)}
-            showDot
-            // Sneaky dots stay off with color helper symbols, so the symbols never lie.
-            dotColorKey={colorHelper ? undefined : p.sneakyDots?.[o.id]}
-            colorHelper={colorHelper}
-            disabled={paused}
-          />
-        ))}
-      </OptionGrid>
-      <InkMeter key={p.level} level={p.level} />
-    </View>
+        <Stage
+          scene="studio"
+          roundKey={roundKey}
+          style={{ zIndex: holding || picked !== null ? 2 : 0 }}
+          onLayout={(e) => setStage(e.nativeEvent.layout)}>
+          <GestureDetector gesture={drag}>
+            <Animated.View style={[styles.card, card]} accessible accessibilityLabel={describe(p)}>
+              {double ? (
+                <>
+                  <InkWord {...top} size={fit(tall ? 50 : 34)} colorHelper={colorHelper} dim={p.target !== 'top'} />
+                  <InkWord
+                    {...bottom!}
+                    size={fit(tall ? 50 : 34)}
+                    colorHelper={colorHelper}
+                    dim={p.target !== 'bottom'}
+                  />
+                </>
+              ) : p.paintKey ? (
+                <PaintSplash paintKey={p.paintKey} colorHelper={colorHelper}>
+                  <InkWord {...p} size={fit(tall ? 58 : 42, 44)} colorHelper={colorHelper} onPaint />
+                </PaintSplash>
+              ) : (
+                <InkWord {...p} size={fit(tall ? 66 : 46)} colorHelper={colorHelper} />
+              )}
+            </Animated.View>
+          </GestureDetector>
+        </Stage>
+        <View style={styles.pots} onLayout={(e) => setRow(e.nativeEvent.layout)}>
+          {options.map((o, i) => (
+            <PaintPot
+              key={`${roundKey}-${o.id}`}
+              option={o}
+              // The lying paint stays honest with color helper symbols, so the symbols never lie.
+              paintKey={(colorHelper ? undefined : p.sneakyDots?.[o.id]) ?? o.id}
+              state={stateOf(o.id)}
+              index={i}
+              over={over}
+              onPress={() => choose(i)}
+              disabled={paused}
+              colorHelper={colorHelper}
+              short={short}
+            />
+          ))}
+        </View>
+        {roundKey === 0 ? (
+          <AppText variant="caption" center color={colors.textMuted}>
+            Drag the word into a pot, or just tap the pot.
+          </AppText>
+        ) : (
+          <InkMeter key={p.level} level={p.level} />
+        )}
+      </Round>
+    </GestureHandlerRootView>
   );
 }
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 function InkWord({
   wordKey,
@@ -200,7 +349,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     maxWidth: '100%',
   },
-  words: { alignItems: 'center', gap: 2, alignSelf: 'stretch' },
+  root: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto' },
+  pots: { flexDirection: 'row', gap: spacing.xs },
+  card: {
+    alignItems: 'center',
+    gap: 2,
+    maxWidth: '100%',
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: radius.lg,
+    borderWidth: 2.5,
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: '#242143',
+  },
   wordRow: { flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: '100%' },
   halo: { textShadowColor: 'rgba(30,30,50,0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 },
   splash: {

@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Lock } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ABILITY_LOOK } from '@/components/abilityLook';
-import { Mascot } from '@/components/Mascot';
+import { StudentFace } from '@/components/Student';
 import { AppText } from '@/components/ui/AppText';
 import { Card } from '@/components/ui/Card';
 import { PopIn } from '@/components/ui/PopIn';
@@ -42,7 +42,7 @@ export default function Rewards() {
       </View>
 
       <Card hue="lavender" tone="tint" style={styles.levelCard}>
-        <Mascot mood="excited" size={64} animated={false} />
+        <StudentFace mood="excited" size={64} background={palette.sky.soft} />
         <View style={{ flex: 1, gap: 4 }}>
           <AppText variant="subheading" style={{ fontFamily: fonts.black }}>
             {`Level ${level.level} · ${level.title}`}
@@ -100,8 +100,8 @@ export default function Rewards() {
                   <Icon size={20} color={owned || upNext ? h.deep : colors.textMuted} strokeWidth={2.4} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <AppText variant="label" numberOfLines={1} style={{ fontFamily: fonts.heavy, flexShrink: 1 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
+                    <AppText variant="label" style={{ fontFamily: fonts.heavy }}>
                       {r.title}
                     </AppText>
                     {r.upgrade ? (

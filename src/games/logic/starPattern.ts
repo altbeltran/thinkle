@@ -6,10 +6,10 @@ import type { Difficulty, Rng } from '../types';
  * Stars light up on the grid, then hide. Tap every tile where a star was. Each "sky level"
  * makes the job harder: bigger skies and more stars, sleepy clouds that show up as decoys
  * (remember the stars only), stars that appear one at a time and must be tapped in the same
- * order, drifting fog while you memorise, and less time to look.
+ * order, a sky that turns before you answer, drifting fog, and less time to look.
  */
 
-export const MAX_SKY_LEVEL = 7;
+export const MAX_SKY_LEVEL = 8;
 
 export interface SkyRule {
   columns: 3 | 4 | 5;
@@ -20,6 +20,8 @@ export interface SkyRule {
   ordered: boolean;
   /** Fog drifts across the sky while you memorise: 0 none, 1 light, 2 thick. */
   fog: 0 | 1 | 2;
+  /** The whole sky makes a quarter turn after the stars hide. */
+  turns?: boolean;
 }
 
 /** What each sky level asks of you. */
@@ -29,15 +31,16 @@ export const SKY_RULES: SkyRule[] = [
   { columns: 4, stars: 5, clouds: 0, ordered: false, fog: 0 }, // 3: bigger sky
   { columns: 4, stars: 5, clouds: 2, ordered: false, fog: 0 }, // 4: decoy clouds
   { columns: 4, stars: 4, clouds: 0, ordered: true, fog: 0 }, // 5: order matters
-  { columns: 5, stars: 7, clouds: 3, ordered: false, fog: 1 }, // 6: galaxy + fog
-  { columns: 5, stars: 6, clouds: 0, ordered: true, fog: 2 }, // 7: star storm
+  { columns: 4, stars: 4, clouds: 0, ordered: false, fog: 0, turns: true }, // 6: the sky turns
+  { columns: 5, stars: 7, clouds: 3, ordered: false, fog: 1 }, // 7: galaxy + fog
+  { columns: 5, stars: 6, clouds: 0, ordered: true, fog: 2 }, // 8: star storm
 ];
 
 /** Rounds solved before each sky level begins. Harder settings climb sooner. */
 const SKY_THRESHOLDS: Record<Difficulty, number[]> = {
-  easy: [0, 3, 6, 10, 14, 19, 25],
-  medium: [0, 2, 5, 8, 12, 16, 21],
-  hard: [0, 2, 4, 7, 10, 14, 18],
+  easy: [0, 3, 6, 10, 14, 18, 22, 27],
+  medium: [0, 2, 5, 8, 11, 14, 18, 23],
+  hard: [0, 2, 4, 7, 10, 13, 16, 20],
 };
 
 export function skyLevel(difficulty: Difficulty, solved: number): number {
@@ -55,7 +58,7 @@ const LOOK_TIME: Record<Difficulty, { base: number; perStar: number; perStep: nu
 };
 
 /** Looking time shrinks as the sky level climbs. */
-const LOOK_SPEED = [1, 1, 0.95, 0.9, 0.9, 0.85, 0.8];
+const LOOK_SPEED = [1, 1, 0.95, 0.9, 0.9, 1, 0.85, 0.8];
 
 export interface StarRound {
   level: number;
@@ -65,6 +68,7 @@ export interface StarRound {
   clouds: number[];
   ordered: boolean;
   fog: 0 | 1 | 2;
+  turns: boolean;
   /** Unordered rounds: how long the whole pattern is shown (ms). */
   showMs: number;
   /** Ordered rounds: how long each star is shown, one after another (ms). */
@@ -102,6 +106,7 @@ export function generateStarRound(difficulty: Difficulty, solved: number, rng: R
     clouds: cloudCells,
     ordered: rule.ordered,
     fog: rule.fog,
+    turns: !!rule.turns,
     showMs: Math.round((look.base + look.perStar * stars) * speed),
     stepMs: Math.round(look.perStep * speed),
   };
@@ -124,7 +129,19 @@ export function checkTap(round: StarRound, found: number[], cell: number): TapRe
 
 /** Bonus points for bigger and trickier patterns. */
 export function patternBonus(round: StarRound): number {
-  return Math.max(0, round.stars.length - 3) * 5 + (round.ordered ? 10 : 0) + round.clouds.length * 2;
+  return (
+    Math.max(0, round.stars.length - 3) * 5 +
+    (round.ordered ? 10 : 0) +
+    (round.turns ? 12 : 0) +
+    round.clouds.length * 2
+  );
+}
+
+/** Where a tile ends up after the sky makes a quarter turn to the right. */
+export function turnedCell(cell: number, columns: number): number {
+  const row = Math.floor(cell / columns);
+  const column = cell % columns;
+  return column * columns + (columns - 1 - row);
 }
 
 /** A short cheer when a new sky level begins. */
@@ -133,6 +150,7 @@ export const SKY_LEVEL_MESSAGES: Record<number, string> = {
   3: 'Sky 3 — a bigger sky!',
   4: 'Sky 4 — sleepy clouds! Remember the stars only.',
   5: 'Sky 5 — order matters! Tap them in the same order.',
-  6: 'Sky 6 — galaxy! Mind the fog.',
-  7: 'Sky 7 — star storm!',
+  6: 'Sky 6 — the whole sky turns! Follow the moon.',
+  7: 'Sky 7 — galaxy! Mind the fog.',
+  8: 'Sky 8 — star storm!',
 };

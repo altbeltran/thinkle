@@ -15,11 +15,12 @@ import {
   rivalAnswers,
   rivalDelayMs,
   rivalHit,
+  rivalSkill,
 } from '@/duel/rules';
 import { rivalQuestion } from '@/duel/rivalQuestions';
 import { GAMES } from '@/games/registry';
 import { createRng } from '@/games/rng';
-import { MONSTERS } from '@/story/chapters';
+import { isMonsterId } from '@/monsters/catalog';
 
 describe('duel rivals', () => {
   it('get faster and sharper one by one, with real monster art', () => {
@@ -27,10 +28,22 @@ describe('duel rivals', () => {
       expect(RIVALS[i].thinkMs[1]).toBeLessThan(RIVALS[i - 1].thinkMs[1]);
       expect(RIVALS[i].accuracy).toBeGreaterThan(RIVALS[i - 1].accuracy);
     }
-    RIVALS.forEach((r) => expect(MONSTERS[r.monsterId]).toBeDefined());
+    RIVALS.forEach((r) => expect(isMonsterId(r.monsterId)).toBe(true));
     GAMES.forEach((g) => expect(GAME_PACE[g.id]).toBeGreaterThan(0));
     expect(getRival('smudge')?.name).toBe('Smudge');
     expect(getRival('nope')).toBeUndefined();
+  });
+
+  it('show skill bars that grow with each rival, from 1 to 5', () => {
+    const skills = RIVALS.map(rivalSkill);
+    skills.forEach((s, i) => {
+      [s.speed, s.brains].forEach((n) => expect([1, 2, 3, 4, 5]).toContain(n));
+      if (i > 0) {
+        expect(s.speed).toBeGreaterThanOrEqual(skills[i - 1].speed);
+        expect(s.brains).toBeGreaterThanOrEqual(skills[i - 1].brains);
+      }
+    });
+    expect(skills[0].speed + skills[0].brains).toBeLessThan(skills[3].speed + skills[3].brains);
   });
 
   it('unlock in order', () => {
@@ -135,15 +148,23 @@ describe('rival questions (what the bot is shown solving)', () => {
   });
 
   it('uses the same rules as the player: sums are solved correctly', () => {
-    const q = rivalQuestion('math-rush', 'medium', 3, createRng(42));
-    const [a, op, b] = q.prompt[0].text.replace(' = ?', '').split(' ');
-    const solve: Record<string, (x: number, y: number) => number> = {
-      '+': (x, y) => x + y,
-      '−': (x, y) => x - y,
-      '×': (x, y) => x * y,
-      '÷': (x, y) => x / y,
+    // Sums are read left to right: a × or ÷ only ever comes first.
+    const value = (side: string) => {
+      const words = side.trim().split(' ');
+      return words.slice(1).reduce((total, word, i) => {
+        if (i % 2 === 1) return total;
+        const n = Number(words[i + 2]);
+        return word === '+' ? total + n : word === '−' ? total - n : word === '×' ? total * n : total / n;
+      }, Number(words[0]));
     };
-    expect(String(solve[op](Number(a), Number(b)))).toBe(q.right.text);
+    for (let seed = 1; seed <= 200; seed++) {
+      const q = rivalQuestion('math-rush', 'medium', seed % 16, createRng(seed));
+      const ask = q.prompt[0].text;
+      const make = ask.match(/^Make (\d+):/);
+      const line = make ? `${q.right.text.replace(' and ', ' + ')} = ${make[1]}` : ask.replace('?', q.right.text);
+      const [left, right] = line.split(' = ');
+      expect([line, value(left)]).toEqual([line, value(right)]);
+    }
   });
 
   it('is repeatable for the same seed', () => {

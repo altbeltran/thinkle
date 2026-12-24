@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Gauge,
   Heart,
+  Shield,
   Star,
   Swords,
   Wind,
@@ -15,18 +16,22 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
+import { MATCH_MONSTER, Student } from '@/components/Student';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { useReduceMotion } from '@/hooks/useMotion';
 import { haptic } from '@/lib/feedback';
 import { attackMs } from '@/story/attacks';
-import type { Chapter, MonsterDef, StoryLevel, StoryLine } from '@/story/chapters';
+import { getMonster, type MonsterDef } from '@/monsters/catalog';
+import { type Chapter, type StoryLevel, type StoryLine } from '@/story/chapters';
 import { colors, fonts, palette, radius, shadows, spacing } from '@/theme/tokens';
 import { Monster } from './Monster';
 
 const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
+
+/** The Brain Fog before you meet him: only a shape in the fog. */
+const VOICE = getMonster('muddle');
 
 export interface StorySceneProps {
   level: StoryLevel;
@@ -41,7 +46,7 @@ export interface StorySceneProps {
 }
 
 /**
- * The pre-battle story as a one-screen comic: Mo and the monster face each other,
+ * The pre-battle story as a one-screen comic: you and Mo face the monster,
  * one line of dialogue at a time in a fixed box at the bottom. Tap the box (or
  * Next) to continue, Skip to jump to the last line. Nothing scrolls, and the
  * characters shrink on short screens so everything stays in view.
@@ -55,14 +60,15 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
   const line = lines[index];
   const last = index >= lines.length - 1;
   const moSpeaking = line.who === 'mo';
+  const across: MonsterDef = line.who === 'voice' ? VOICE : monster;
 
   // Characters fill the space left over by the dialogue: big on tall phones, compact on small ones.
-  // Mo and the monster look the same size, and both fit beside "VS" on narrow screens.
+  // You and the monster look the same size, and both fit beside "VS" on narrow screens.
   const labelSpace = level.boss ? 64 : 34;
   const available = sceneHeight > 0 ? sceneHeight - labelSpace : (height - 520) * 0.75;
-  const widest = (Math.min(width, 480) - 2 * spacing.lg - 56) / (1 + MO_MATCH_MONSTER);
-  const monsterSize = Math.round(Math.max(72, Math.min(172, widest, available / MO_MATCH_MONSTER)));
-  const moSize = Math.round(monsterSize * MO_MATCH_MONSTER);
+  const widest = (Math.min(width, 480) - 2 * spacing.lg - 56) / (1 + MATCH_MONSTER);
+  const monsterSize = Math.round(Math.max(72, Math.min(172, widest, available / MATCH_MONSTER)));
+  const studentSize = Math.round(monsterSize * MATCH_MONSTER);
 
   // Whoever is waiting to talk is a little dimmed (never smaller, so the two always match).
   const mo = useSharedValue(moSpeaking ? 1 : 0);
@@ -86,12 +92,16 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
     transform: [{ translateY: (1 - text.value) * 4 }],
   }));
 
+  const BossIcon = level.boss === 'final' ? Crown : Shield;
+  // Four game names only fit side by side on wider phones.
+  const longList = games.length > 3 && width < 390;
+
   const next = () => {
     if (last) return;
     haptic('tap');
     setIndex((i) => Math.min(i + 1, lines.length - 1));
   };
-  const speaker = moSpeaking ? 'Mo' : monster.name;
+  const speaker = moSpeaking ? 'Mo' : across.name;
   const speakerColor = moSpeaking ? palette.lavender.deep : hue.deep;
 
   return (
@@ -108,7 +118,7 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
         </Pressable>
         <View style={{ flex: 1 }}>
           <AppText variant="caption" color={hue.deep} numberOfLines={1} style={{ fontFamily: fonts.black }}>
-            {`${chapter.land} · Level ${level.number}`}
+            {`Level ${level.number} of ${chapter.levels.length}`}
           </AppText>
           <AppText variant="heading" numberOfLines={2} style={{ fontSize: 18, lineHeight: 22 }}>
             {level.title}
@@ -130,34 +140,34 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
         ) : null}
       </View>
 
-      {/* Scene: Mo on the left, the monster on the right */}
+      {/* Scene: you and Mo on the left, the monster on the right */}
       <View style={styles.scene} onLayout={(e) => setSceneHeight(e.nativeEvent.layout.height)}>
         {level.boss ? (
           <View style={[styles.bossTag, { backgroundColor: hue.deep }]}>
-            <Crown size={14} color="#FFFFFF" />
+            <BossIcon size={14} color="#FFFFFF" />
             <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.black }}>
-              BOSS BATTLE
+              {level.boss === 'final' ? 'FINAL BOSS' : 'MINI-BOSS'}
             </AppText>
           </View>
         ) : null}
         <View style={styles.cast}>
-          <Animated.View style={[styles.actor, moStyle]}>
-            <Mascot mood={moSpeaking ? 'encouraging' : 'curious'} size={moSize} animated={moSpeaking} />
+          <Animated.View needsOffscreenAlphaCompositing style={[styles.actor, moStyle]}>
+            <Student mood={moSpeaking ? 'encouraging' : 'curious'} size={studentSize} animated={moSpeaking} />
             <AppText variant="label" color={palette.lavender.deep} style={{ fontFamily: fonts.black }}>
-              Mo
+              You & Mo
             </AppText>
           </Animated.View>
           <AppText
             color={hue.deep}
-            style={[styles.vs, { fontSize: Math.max(18, monsterSize / 6) }]}
+            style={[styles.vs, { fontSize: Math.max(18, monsterSize / 6) }, line.who === 'voice' && { opacity: 0 }]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants">
             VS
           </AppText>
           <Animated.View style={[styles.actor, monsterStyle]}>
-            <Monster monster={monster} size={monsterSize} animated={!moSpeaking} />
+            <Monster monster={across} size={monsterSize} animated={!moSpeaking} unknown={line.who === 'voice'} />
             <AppText variant="label" numberOfLines={1} style={{ fontFamily: fonts.black }}>
-              {monster.name}
+              {across.name}
             </AppText>
           </Animated.View>
         </View>
@@ -165,7 +175,12 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
 
       {/* What the fight is: compact chips instead of a tall card */}
       <View style={styles.chips}>
-        <Chip icon={Gamepad2} color={hue.deep} text={games.join(' → ')} label={`Game: ${games.join(', then ')}`} />
+        <Chip
+          icon={Gamepad2}
+          color={hue.deep}
+          text={longList ? `${games.length} games in one fight` : games.join(' → ')}
+          label={`Game: ${games.join(', then ')}`}
+        />
         <Chip icon={Heart} color={hue.deep} text={`${level.hp} hits`} label={`${level.hp} hits to clear the fog`} />
         <Chip
           icon={Clock}
@@ -242,7 +257,7 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
             </AppText>
           ) : (
             <AppText variant="caption" color={colors.textMuted}>
-              {level.boss ? 'Bosses switch games at half fog!' : 'Right answers win time back!'}
+              {level.boss ? 'They switch games as the fog clears!' : 'Right answers win time back!'}
             </AppText>
           )}
         </View>
@@ -250,7 +265,7 @@ export function StoryScene({ level, chapter, monster, lines, games, bestStars, o
 
       {last ? (
         <Button
-          label={level.boss ? 'Face the boss!' : 'Fight!'}
+          label={level.boss === 'final' ? 'Face the Brain Fog!' : level.boss ? 'Take on the mini-boss!' : 'Fight!'}
           icon={Swords}
           hue={chapter.hue}
           size="lg"

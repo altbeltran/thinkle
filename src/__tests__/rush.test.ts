@@ -8,6 +8,7 @@ import {
   formatRate,
   rushDrainRate,
   rushMaxMs,
+  RUSH_WATCH_MS,
   rushRefillMs,
   rushRefillShare,
 } from '@/games/rush';
@@ -47,6 +48,11 @@ describe('Rush rules', () => {
       rushRefillMs('number-memory', { sequenceLength: 3 }),
     );
     expect(rushRefillMs('number-memory')).toBe(rushRefillMs('number-memory', { sequenceLength: 3 }));
+  });
+
+  it('refills a little more for answers that take several taps', () => {
+    expect(rushRefillMs('color-match', { taps: 4 })).toBeGreaterThan(rushRefillMs('color-match', { taps: 1 }));
+    expect(rushRefillMs('color-match', { taps: 1 })).toBe(rushRefillMs('color-match'));
   });
 
   it('shrinks refills as the run goes on, down to a floor', () => {
@@ -116,5 +122,13 @@ describe('clock speed', () => {
     expect(remainingMs(t, 1000)).toBe(RUSH_MAX_MS);
     const full = extendTimer(t, 5000, 1000, RUSH_MAX_MS);
     expect(full).toBe(t);
+  });
+
+  it('always gives back the time Star Snap spends showing the stars', () => {
+    const early = rushRefillMs('reaction-rush', { sequenceLength: 3 });
+    const late = rushRefillMs('reaction-rush', { sequenceLength: 3, correctSoFar: 200 });
+    expect(late).toBeLessThan(early);
+    // The smallest refill still covers the watching, on top of its share for thinking.
+    expect(late).toBeGreaterThan(RUSH_WATCH_MS + 1000);
   });
 });

@@ -65,6 +65,13 @@ export const TIME_BONUS_MS = 3000;
 export const MAX_TIME_BONUS_MS = 15000;
 export const TIME_BONUS_EVERY = 5;
 
+/** Solo rounds: every this many questions, one is golden and worth double. Everyone can see it coming. */
+export const GOLDEN_EVERY = 7;
+/** `asked` counts the questions already answered, right or wrong. */
+export function isGolden(asked: number): boolean {
+  return asked % GOLDEN_EVERY === GOLDEN_EVERY - 1;
+}
+
 export interface AnswerInput {
   correct: boolean;
   difficulty: Difficulty;
@@ -72,6 +79,8 @@ export interface AnswerInput {
   bonus?: number;
   reactionMs?: number;
   sequenceLength?: number;
+  /** A golden question: the points count twice. */
+  golden?: boolean;
 }
 
 /**
@@ -85,7 +94,7 @@ export function applyAnswer(state: SessionState, input: AnswerInput): SessionSta
   const streak = state.streak + 1;
   return {
     ...state,
-    score: state.score + pointsFor(input.difficulty, streak, input.bonus),
+    score: state.score + pointsFor(input.difficulty, streak, input.bonus) * (input.golden ? 2 : 1),
     correct: state.correct + 1,
     attempts,
     streak,

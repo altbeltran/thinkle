@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { haptic } from '@/lib/feedback';
+import { tapFeedback } from '@/lib/feedback';
 import { colors, fonts, palette, radius, shadows, touchTarget, type Hue } from '@/theme/tokens';
 import { AppText } from './AppText';
 import { Bouncy } from './Bouncy';
@@ -21,6 +21,8 @@ export interface SegmentedProps<T extends string> {
 
 /** Accessible single-choice control (radio group). */
 export function Segmented<T extends string>({ label, options, value, onChange, hue = 'lavender' }: SegmentedProps<T>) {
+  // Five choices only fit when a longer word gets more room than a short one.
+  const crowded = options.length > 4;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.wrap}>
       {options.map((o) => {
@@ -33,10 +35,14 @@ export function Segmented<T extends string>({ label, options, value, onChange, h
             accessibilityLabel={o.hint ? `${o.label}, ${o.hint}` : o.label}
             accessibilityState={{ selected, checked: selected }}
             onPress={() => {
-              haptic('tap');
+              tapFeedback();
               onChange(o.value);
             }}
-            style={[styles.item, selected && [styles.selected, { borderColor: palette[hue].base }, shadows.soft]]}>
+            style={[
+              styles.item,
+              crowded && styles.crowded,
+              selected && [styles.selected, { borderColor: palette[hue].base }, shadows.soft],
+            ]}>
             <AppText
               variant="label"
               color={selected ? palette[hue].deep : colors.textMuted}
@@ -79,6 +85,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 4,
   },
+  crowded: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 2 },
   selected: {
     backgroundColor: colors.surface,
   },

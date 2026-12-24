@@ -1,0 +1,28 @@
+{
+  "name": "thinkle-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Match server for Thinkle's Friend Match. Shares its rules with the app (../src).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/dev.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/index.mjs",
+    "start": "node dist/index.mjs",
+    "test": "tsx --test --test-force-exit --test-timeout=30000 test/*.test.ts",
+    "load": "tsx test/load.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3"
+  }
+}

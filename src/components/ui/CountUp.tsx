@@ -44,7 +44,12 @@ export function CountUp({
   }, [value, durationMs, reduceMotion]);
 
   return (
-    <AppText variant={variant} style={style} numberOfLines={numberOfLines} accessibilityLabel={`${value}${suffix}`}>
+    <AppText
+      variant={variant}
+      style={style}
+      numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={numberOfLines === 1}
+      accessibilityLabel={`${value}${suffix}`}>
       {shown}
       {suffix}
     </AppText>

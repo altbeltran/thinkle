@@ -3,28 +3,49 @@ import { GAME_COLORS, colorsFor } from '@/games/colors';
 import { GAMES, getGame, isGameId } from '@/games/registry';
 import { createRng, numericOptions, sample, shuffle } from '@/games/rng';
 import type { ChoiceRound, Difficulty } from '@/games/types';
-import { generateColorMatchRound } from '@/games/logic/colorMatch';
-import { generateColorMathRound, rainbowTerms } from '@/games/logic/colorMath';
 import {
+  HUE_UNLOCKS,
+  MIXES,
+  POPPED_ALL,
+  generateColorMatchRound,
+  hueBonus,
+  hueTaps,
+  type HueVariant,
+} from '@/games/logic/colorMatch';
+import { dropsId, generateColorMathRound, rainbowTerms, type RainbowVariant } from '@/games/logic/colorMath';
+import {
+  GAP,
   MATH_TIERS,
   generateEquation,
   generateLongEquation,
   generateMathRushRound,
+  mathRushBonus,
   mathTier,
   solve,
   sprintTerms,
   type Operator,
+  type SprintVariant,
 } from '@/games/logic/math';
 import {
   MEMORY_MAX_LENGTH,
   MEMORY_START_LENGTH,
-  checkSequence,
   chunkDigits,
   generateSequence,
+  memoryBonus,
   nextLength,
+  pressDigit,
   showDurationMs,
+  vaultAnswer,
+  vaultLength,
+  vaultTwist,
 } from '@/games/logic/numberMemory';
-import { buildSequence, generatePatternRound, type PatternKind } from '@/games/logic/patternLogic';
+import {
+  buildSequence,
+  generatePatternRound,
+  stoneId,
+  type PatternKind,
+  type PatternVariant,
+} from '@/games/logic/patternLogic';
 import {
   MAX_SKY_LEVEL,
   SKY_RULES,
@@ -32,6 +53,7 @@ import {
   generateStarRound,
   patternBonus,
   skyLevel,
+  turnedCell,
 } from '@/games/logic/starPattern';
 import { generateStroopRound, inkLevel } from '@/games/logic/stroop';
 
@@ -98,32 +120,59 @@ describe('registry', () => {
 });
 
 describe('Hue Hunt', () => {
-  it.each(DIFFICULTIES)('generates valid rounds on %s', (d) => {
+  it.each(DIFFICULTIES)('has exactly one right answer to every kind of question on %s', (d) => {
     const rng = createRng(11);
+    const seen = new Set<HueVariant>();
     let prev: string | undefined;
-    for (let i = 0; i < RUNS; i++) {
-      const r = generateColorMatchRound(d, rng, prev);
+    for (let i = 0; i < RUNS * 3; i++) {
+      const r = generateColorMatchRound(d, rng, prev, i % 40);
       expectValidChoice(r);
-      expect(r.correctId).toBe(r.prompt.colorKey);
-      expect(r.prompt.colorKey).not.toBe(prev); // no immediate repeats
-      prev = r.prompt.colorKey;
-      const allowed = colorsFor(d).map((c) => c.key);
-      expect(r.options.every((o) => allowed.includes(o.id))).toBe(true);
+      const { variant, colorKey, others, bubbles } = r.prompt;
+      seen.add(variant);
+      const ids = r.options.map((o) => o.id);
+      if (variant === 'swatch' || variant === 'name') {
+        expect(r.correctId).toBe(colorKey);
+        expect(colorKey).not.toBe(prev); // no immediate repeats
+      } else if (variant === 'avoid') {
+        // Every other bubble is one Mo said to leave alone.
+        expect(ids.filter((id) => !others!.includes(id))).toEqual([r.correctId]);
+        expect(others!.length).toBeLessThanOrEqual(3);
+        expect(colorKey).toBeUndefined(); // the question never names the answer
+      } else if (variant === 'mix') {
+        const recipe = MIXES.filter(([a, b]) => others!.includes(a) && others!.includes(b));
+        expect(recipe.map((m) => m[2])).toEqual([r.correctId]);
+        expect(colorKey).toBeUndefined();
+      } else {
+        expect(r.correctId).toBe(POPPED_ALL);
+        const wanted = bubbles!.filter((b) => b.colorKey === colorKey).length;
+        expect(wanted).toBeGreaterThanOrEqual(2);
+        expect(bubbles!.length - wanted).toBeGreaterThanOrEqual(2);
+        expect(bubbles!.length).toBeLessThanOrEqual(9);
+        expect(new Set(bubbles!.map((b) => b.id)).size).toBe(bubbles!.length);
+        expect(hueTaps(r.prompt)).toBe(wanted);
+      }
+      prev = colorKey ?? r.correctId;
     }
+    expect([...seen].sort()).toEqual(['all', 'avoid', 'mix', 'name', 'swatch']);
   });
 
-  it('gets harder as the round goes on', () => {
+  it('gets harder as the round goes on: more bubbles and new kinds of questions', () => {
     const rng = createRng(12);
+    const kinds = (solved: number) => {
+      const seen = new Set<string>();
+      for (let i = 0; i < RUNS; i++) seen.add(generateColorMatchRound('easy', rng, undefined, solved).prompt.variant);
+      return [...seen].sort();
+    };
+    expect(kinds(0)).toEqual(['name', 'swatch']);
+    expect(kinds(6)).toEqual(['all', 'name', 'swatch']);
+    expect(kinds(24)).toEqual(Object.keys(HUE_UNLOCKS.easy).sort());
     expect(generateColorMatchRound('easy', rng, undefined, 0).options).toHaveLength(3);
-    const later = generateColorMatchRound('easy', rng, undefined, 24);
-    expectValidChoice(later);
-    expect(later.options.length).toBeGreaterThan(3);
-    let names = 0;
-    for (let i = 0; i < RUNS; i++) {
-      if (generateColorMatchRound('easy', rng, undefined, 0).prompt.variant === 'name') throw new Error('too early');
-      if (generateColorMatchRound('easy', rng, undefined, 12).prompt.variant === 'name') names++;
-    }
-    expect(names).toBeGreaterThan(0);
+  });
+
+  it('pays more for the trickier questions', () => {
+    expect(hueBonus({ variant: 'name', colorKey: 'red' })).toBe(0);
+    expect(hueBonus({ variant: 'avoid', others: ['red'] })).toBeGreaterThan(0);
+    expect(hueBonus({ variant: 'mix', others: ['red', 'blue'] })).toBeGreaterThan(0);
   });
 });
 
@@ -246,8 +295,9 @@ describe('Sum Sprint', () => {
     expect(sprintTerms('hard', 15)).toBe(5);
     expect(sprintTerms('hard', 100)).toBe(5);
     const rng = createRng(4);
-    expect(generateMathRushRound('easy', 0, rng).prompt.equation.terms).toBe(2);
-    expect(generateMathRushRound('hard', 15, rng).prompt.equation.terms).toBe(5);
+    expect(generateMathRushRound('easy', 0, rng).prompt.terms).toBe(2);
+    const longest = Array.from({ length: RUNS }, () => generateMathRushRound('hard', 15, rng).prompt.terms);
+    expect(Math.max(...longest)).toBe(5);
   });
 
   it('builds long problems with whole, non-negative answers', () => {
@@ -276,15 +326,40 @@ describe('Sum Sprint', () => {
     }
   });
 
-  it.each(DIFFICULTIES)('generates four valid options on %s', (d) => {
+  it.each(DIFFICULTIES)('has exactly one right answer to every kind of question on %s', (d) => {
     const rng = createRng(21);
-    for (let i = 0; i < RUNS; i++) {
-      const r = generateMathRushRound(d, i % 20, rng);
-      expect(evalLeftToRight(r.prompt.equation.text)).toBe(r.prompt.equation.answer);
+    const seen = new Set<SprintVariant>();
+    for (let i = 0; i < RUNS * 3; i++) {
+      const r = generateMathRushRound(d, i % 24, rng);
       expectValidChoice(r);
-      expect(r.options).toHaveLength(4);
-      expect(r.correctId).toBe(String(r.prompt.equation.answer));
+      const { variant, line, tiles, target } = r.prompt;
+      seen.add(variant);
+      if (variant === 'make') {
+        const works = r.options.filter((o) => {
+          const [a, b] = o.id.split('-').map(Number);
+          return tiles![a] + tiles![b] === target;
+        });
+        expect(works.map((o) => o.id)).toEqual([r.correctId]);
+        expect(r.options).toHaveLength((tiles!.length * (tiles!.length - 1)) / 2);
+      } else {
+        // Put each answer in the gap: only the right one makes the line true.
+        const works = r.options.filter((o) => {
+          const [left, right] = line.replace(GAP, o.id).split(' = ');
+          return evalLeftToRight(left) === Number(right);
+        });
+        expect(works.map((o) => o.id)).toEqual([r.correctId]);
+        expect(r.options).toHaveLength(4);
+      }
     }
+    expect([...seen].sort()).toEqual(['make', 'missing', 'sign', 'solve']);
+  });
+
+  it('starts every round with an ordinary sum, and pays more for the tricks', () => {
+    const rng = createRng(22);
+    for (let i = 0; i < 50; i++) expect(generateMathRushRound('hard', 0, rng).prompt.variant).toBe('solve');
+    const bonus = (variant: SprintVariant) => mathRushBonus({ tier: 2, terms: 2, variant });
+    expect(bonus('make')).toBeGreaterThan(bonus('solve'));
+    expect(bonus('missing')).toBeGreaterThan(bonus('solve'));
   });
 });
 
@@ -294,27 +369,52 @@ describe('Rainbow Math', () => {
     expect(rainbowTerms('easy', 10)).toBe(3);
     expect(rainbowTerms('easy', 100)).toBe(3);
     expect(rainbowTerms('hard', 12)).toBe(4);
-    const r = generateColorMathRound('medium', 8, createRng(5));
-    for (const e of r.prompt.equations) {
-      expect(e.terms).toBe(3);
-      expect(evalLeftToRight(e.text)).toBe(e.answer);
+    const rng = createRng(5);
+    let cards = 0;
+    for (let i = 0; i < 50; i++) {
+      for (const e of generateColorMathRound('medium', 8, rng).prompt.equations ?? []) {
+        cards++;
+        expect(e.terms).toBe(3);
+        expect(evalLeftToRight(e.text)).toBe(e.answer);
+      }
     }
+    expect(cards).toBeGreaterThan(0);
   });
 
-  it.each(DIFFICULTIES)('targets one colored equation and includes trap answers on %s', (d) => {
+  it.each(DIFFICULTIES)('has exactly one right answer on cards, codes and jars on %s', (d) => {
     const rng = createRng(33);
-    for (let i = 0; i < RUNS; i++) {
-      const r = generateColorMathRound(d, i % 15, rng);
+    const seen = new Set<RainbowVariant>();
+    for (let i = 0; i < RUNS * 2; i++) {
+      const r = generateColorMathRound(d, i % 20, rng);
       expectValidChoice(r);
-      expect(r.options).toHaveLength(4);
-      const target = r.prompt.equations.find((e) => e.colorKey === r.prompt.targetColorKey);
-      expect(target).toBeDefined();
-      expect(r.correctId).toBe(String(target!.answer));
-      const colorKeys = r.prompt.equations.map((e) => e.colorKey);
-      expect(new Set(colorKeys).size).toBe(colorKeys.length);
+      const { variant, equations, targetColorKey, paints, row, goal, drops } = r.prompt;
+      seen.add(variant);
       const ids = r.options.map((o) => o.id);
-      for (const e of r.prompt.equations) expect(ids).toContain(String(e.answer));
+      const worth = (key: string) => paints!.find((p) => p.colorKey === key)!.value;
+      if (variant === 'card') {
+        expect(r.options).toHaveLength(4);
+        const target = equations!.find((e) => e.colorKey === targetColorKey);
+        expect(r.correctId).toBe(String(target!.answer));
+        const colorKeys = equations!.map((e) => e.colorKey);
+        expect(new Set(colorKeys).size).toBe(colorKeys.length);
+        for (const e of equations!) expect(ids).toContain(String(e.answer));
+      } else if (variant === 'code') {
+        expect(r.options).toHaveLength(4);
+        expect(r.correctId).toBe(String(row!.reduce((sum, key) => sum + worth(key), 0)));
+        expect(new Set(row).size).toBeGreaterThanOrEqual(2);
+      } else {
+        const works = ids.filter((id) => id.split('+').reduce((sum, key) => sum + worth(key), 0) === goal);
+        expect(works).toEqual([r.correctId]);
+        for (const id of ids) expect(id.split('+')).toHaveLength(drops!);
+        expect(ids.length).toBeLessThanOrEqual(20);
+      }
+      if (paints) expect(new Set(paints.map((p) => p.value)).size).toBe(paints.length);
     }
+    expect([...seen].sort()).toEqual(['card', 'code', 'jar']);
+  });
+
+  it('does not mind the order drops are poured in', () => {
+    expect(dropsId(['red', 'blue', 'red'])).toBe(dropsId(['blue', 'red', 'red']));
   });
 });
 
@@ -337,10 +437,35 @@ describe('Digit Vault', () => {
     expect(nextLength(MEMORY_MAX_LENGTH, true, 'hard')).toBe(MEMORY_MAX_LENGTH);
   });
 
-  it('checks answers exactly and shows longer sequences on easier settings', () => {
-    expect(checkSequence('1234', '1234')).toBe(true);
-    expect(checkSequence(' 1234 ', '1234')).toBe(true);
-    expect(checkSequence('1243', '1234')).toBe(false);
+  it('opens lock by lock, forgives one wrong digit, then jams', () => {
+    const type = (answer: string, digits: string) => {
+      let state = { opened: 0, slips: 0 };
+      return [...digits].map((d) => {
+        const press = pressDigit(answer, state, d);
+        state = press.state;
+        return press.result;
+      });
+    };
+    expect(type('472', '472')).toEqual(['click', 'click', 'open']);
+    expect(type('472', '4972')).toEqual(['click', 'spare', 'click', 'open']);
+    expect(type('472', '499')).toEqual(['click', 'spare', 'jammed']);
+  });
+
+  it('brings in codes shown one digit at a time, then backwards ones', () => {
+    const rng = createRng(14);
+    const seen = (opened: number) => [...new Set(Array.from({ length: 100 }, () => vaultTwist(opened, rng)))].sort();
+    expect(seen(0)).toEqual(['plain']);
+    expect(seen(2)).toEqual(['flash', 'plain']);
+    expect(seen(4)).toEqual(['flash', 'plain', 'reverse']);
+    expect(vaultAnswer('4721', 'reverse')).toBe('1274');
+    expect(vaultAnswer('4721', 'flash')).toBe('4721');
+    expect(vaultLength(6, 'reverse')).toBe(5);
+    expect(vaultLength(3, 'reverse')).toBe(3);
+    expect(memoryBonus(5, 'reverse')).toBeGreaterThan(memoryBonus(5));
+    expect(memoryBonus(5, 'plain', 1)).toBeLessThan(memoryBonus(5));
+  });
+
+  it('shows longer sequences on easier settings', () => {
     expect(showDurationMs(5, 'easy')).toBeGreaterThan(showDurationMs(5, 'hard'));
     expect(showDurationMs(7, 'medium')).toBeGreaterThan(showDurationMs(5, 'medium'));
   });
@@ -362,15 +487,36 @@ describe('Pattern Path', () => {
     }
   });
 
-  it.each(DIFFICULTIES)('hides exactly one number and offers it on %s', (d) => {
+  it.each(DIFFICULTIES)('has exactly one right answer on every kind of path on %s', (d) => {
     const rng = createRng(12);
-    for (let i = 0; i < RUNS; i++) {
+    const seen = new Set<PatternVariant>();
+    for (let i = 0; i < RUNS * 2; i++) {
       const r = generatePatternRound(d, i % 12, rng);
       expectValidChoice(r);
-      expect(r.prompt.items.filter((x) => x === null)).toHaveLength(1);
-      expect(r.prompt.items[r.prompt.missingIndex]).toBeNull();
-      if (d === 'easy') expect(r.prompt.missingIndex).toBe(r.prompt.items.length - 1);
+      const { variant, items, missingIndex, fix, rule } = r.prompt;
+      seen.add(variant);
+      expect(rule.length).toBeGreaterThan(0);
+      if (variant === 'odd') {
+        expect(items).not.toContain(null);
+        expect(r.options.map((o) => o.id)).toEqual(items.map((_, k) => stoneId(k)));
+        const wrong = items.findIndex((_, k) => stoneId(k) === r.correctId);
+        expect(items[wrong]).not.toBe(fix);
+        // Putting the right number back never repeats one that is already on the path.
+        expect(items).not.toContain(fix);
+        expect(wrong).toBeGreaterThan(0);
+      } else {
+        expect(items.filter((x) => x === null)).toHaveLength(1);
+        expect(items[missingIndex!]).toBeNull();
+        if (d === 'easy') expect(missingIndex).toBe(items.length - 1);
+      }
+      if (variant === 'shape') {
+        // The path repeats: the same stone as one whole turn earlier.
+        const turn = rule.split(',').length - 1;
+        expect(items[missingIndex! - turn]).toBe(r.correctId);
+        for (const o of r.options) expect(o.label.toLowerCase()).toMatch(/^[a-z]+$/);
+      }
     }
+    expect([...seen].sort()).toEqual(['gap', 'odd', 'shape']);
   });
 });
 
@@ -390,7 +536,7 @@ describe('Star Snap', () => {
     }
   });
 
-  it('climbs through all seven skies, faster on harder settings', () => {
+  it('climbs through all eight skies, faster on harder settings', () => {
     expect(skyLevel('medium', 0)).toBe(1);
     expect(skyLevel('medium', 500)).toBe(MAX_SKY_LEVEL);
     expect(skyLevel('hard', 10)).toBeGreaterThan(skyLevel('easy', 10));
@@ -403,7 +549,7 @@ describe('Star Snap', () => {
     const top = generateStarRound('medium', 500, rng);
     expect(first).toMatchObject({ level: 1, columns: 3, ordered: false });
     expect(first.stars).toHaveLength(3);
-    expect(top).toMatchObject({ level: 7, columns: 5, ordered: true, fog: 2 });
+    expect(top).toMatchObject({ level: 8, columns: 5, ordered: true, fog: 2 });
     expect(top.stars.length).toBeGreaterThan(first.stars.length);
     expect(top.stepMs).toBeLessThan(generateStarRound('medium', 12, rng).stepMs);
     const clouds = generateStarRound('hard', 7, rng); // sky 4 on hard
@@ -429,6 +575,20 @@ describe('Star Snap', () => {
     expect(checkTap(ordered, [], b)).toBe('miss');
     expect(checkTap(ordered, [], a)).toBe('found');
     expect(checkTap(ordered, [a, b], c)).toBe('complete');
+  });
+
+  it('can turn the whole sky, and every tile lands on its own new place', () => {
+    const turning = generateStarRound('medium', 14, createRng(3));
+    expect(turning).toMatchObject({ level: 6, turns: true, ordered: false });
+    expect(generateStarRound('medium', 0, createRng(3)).turns).toBe(false);
+    // On a 3 × 3 sky the top left corner goes to the top right, and the middle stays.
+    expect(turnedCell(0, 3)).toBe(2);
+    expect(turnedCell(4, 3)).toBe(4);
+    const all = Array.from({ length: 16 }, (_, c) => turnedCell(c, 4));
+    expect(new Set(all).size).toBe(16);
+    let cell = 7;
+    for (let i = 0; i < 4; i++) cell = turnedCell(cell, 4);
+    expect(cell).toBe(7);
   });
 
   it('pays more for bigger and trickier patterns', () => {

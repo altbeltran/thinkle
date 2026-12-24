@@ -1,10 +1,14 @@
 import { Redirect } from 'expo-router';
 import {
   Calendar,
+  Castle,
+  Check,
   Flame,
-  Gamepad2,
   House,
+  Play,
   RotateCcw,
+  Share2,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Target,
@@ -13,33 +17,37 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 
 import { ABILITY_LOOK } from '@/components/abilityLook';
 import { AchievementMedal } from '@/components/AchievementBadge';
-import { Mascot } from '@/components/Mascot';
+import { Student } from '@/components/Student';
+import { Companion } from '@/components/monsters/Companion';
 import { StatTile } from '@/components/StatTile';
 import { AppText } from '@/components/ui/AppText';
-import { Sparkle } from '@/components/ui/Backdrop';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Chunky } from '@/components/ui/Chunky';
 import { Confetti } from '@/components/ui/Confetti';
 import { CountUp } from '@/components/ui/CountUp';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
+import { Earned } from '@/components/world/Earned';
 import { getGame } from '@/games/registry';
 import { resultMessage } from '@/games/scoring';
 import { formatClock } from '@/games/timer';
-import { haptic, playSound } from '@/lib/feedback';
+import { haptic, playSound, tapFeedback } from '@/lib/feedback';
 import { goHome, openGame } from '@/lib/navigation';
 import { useReduceMotion } from '@/hooks/useMotion';
 import { rewardsBetween } from '@/progression/abilities';
 import { levelFromXp, levelTitle } from '@/progression/levels';
+import { useGuide } from '@/store/guide';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
+import { useWorkoutRun } from '@/store/workouts';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
-import Svg from 'react-native-svg';
+import { shade } from '@/theme/shade';
 
 const MODE_LABEL = {
   timed30: '30 second round',
@@ -51,10 +59,14 @@ const MODE_LABEL = {
 } as const;
 
 export default function Results() {
+  const { width } = useWindowDimensions();
   const result = useLastSession((s) => s.result);
   const outcome = useLastSession((s) => s.outcome);
   const xp = useProgress((s) => s.xp);
   const reduceMotion = useReduceMotion();
+  const run = useWorkoutRun((s) => s.run);
+  // While Mo shows a new player around, the way back to the village is the big button.
+  const guiding = useGuide((s) => s.step === 'play');
 
   // Big moments get a fanfare and confetti — once per result.
   const bigMoment = !!outcome && (outcome.isNewBest || outcome.levelAfter > outcome.levelBefore);
@@ -81,91 +93,158 @@ export default function Results() {
   const level = levelFromXp(xp);
   const leveledUp = outcome.levelAfter > outcome.levelBefore;
   const newRewards = rewardsBetween(outcome.levelBefore, outcome.levelAfter);
+  // Part-way through one of the player's own workouts: the next game comes first.
+  const step = run?.workout.steps[run.index];
+  const inRun = !!run && step?.gameId === result.gameId;
+  const nextStep = inRun ? run.workout.steps[run.index + 1] : undefined;
+  const nextInRun = () => {
+    if (!nextStep) return;
+    useWorkoutRun.getState().advance();
+    openGame(nextStep.gameId, { difficulty: nextStep.difficulty, workout: true, autostart: true, replace: true });
+  };
+  const again = () =>
+    openGame(game.id, {
+      mode: result.mode,
+      difficulty: result.difficulty,
+      autostart: true,
+      replace: true,
+      workout: inRun,
+    });
+  const share = () => {
+    haptic('tap');
+    // Opens the phone's own share menu; closing it without sharing is fine.
+    Share.share({ message: `I scored ${result.score} in ${game.name} on Thinkle! Can you beat it?` }).catch(() => {});
+  };
   const enter = (delay: number) => (reduceMotion ? undefined : FadeInUp.delay(delay).duration(400));
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen background={hue.soft} decorated={false}>
-        <View style={styles.hero}>
-          <View
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants">
-            <Svg width="100%" height="100%" viewBox="0 0 300 200">
-              <Sparkle x={40} y={40} size={9} color={palette.sunshine.base} />
-              <Sparkle x={262} y={56} size={7} color={palette.coral.base} />
-              <Sparkle x={250} y={160} size={6} color={palette.sky.base} />
-              <Sparkle x={56} y={150} size={5} color={palette.lavender.base} />
-            </Svg>
+      <Screen
+        background={hue.soft}
+        decorated={false}
+        contentStyle={{ gap: spacing.md }}
+        footer={
+          <View style={{ gap: spacing.sm }}>
+            {inRun ? (
+              <Button
+                label={nextStep ? `Next: ${getGame(nextStep.gameId)!.name}` : 'Done'}
+                icon={nextStep ? Play : Check}
+                hue="sky"
+                onPress={nextStep ? nextInRun : goHome}
+                accessibilityHint={
+                  nextStep ? `Game ${run.index + 2} of ${run.workout.steps.length} in ${run.workout.name}` : undefined
+                }
+                fullWidth
+              />
+            ) : null}
+            <View style={styles.actions}>
+              {guiding ? (
+                <>
+                  <SquareButton icon={RotateCcw} label="Play again" onPress={again} />
+                  <Button
+                    label={width < 350 ? 'To the village' : 'Back to the village'}
+                    icon={Castle}
+                    variant="sunny"
+                    accessibilityHint="Takes what you earned home"
+                    onPress={goHome}
+                    style={{ flex: 1 }}
+                  />
+                </>
+              ) : (
+                <>
+                  <SquareButton icon={House} label="Home" onPress={goHome} />
+                  <Button
+                    label={width < 350 ? 'Again' : 'Play again'}
+                    icon={RotateCcw}
+                    hue={game.hue}
+                    variant={inRun ? 'secondary' : 'primary'}
+                    onPress={again}
+                    style={{ flex: 1 }}
+                  />
+                  <SquareButton
+                    icon={SlidersHorizontal}
+                    label="Change difficulty"
+                    onPress={() =>
+                      openGame(game.id, { mode: result.mode, difficulty: result.difficulty, replace: true })
+                    }
+                  />
+                </>
+              )}
+            </View>
           </View>
+        }>
+        <View style={styles.hero}>
           <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)}>
-            <Mascot mood={msg.mood} size={150} />
+            <Student mood={msg.mood} size={140} onPress={() => tapFeedback()} />
+            <Companion size={64} style={styles.companion} />
           </Animated.View>
           <AppText variant="title" center accessibilityLiveRegion="polite">
             {msg.title}
           </AppText>
-          <AppText center color={colors.textMuted}>
+          <AppText variant="label" center>
             {msg.body}
-          </AppText>
-          <AppText variant="caption" color={hue.deep} style={{ fontFamily: fonts.heavy }}>
-            {`${game.name} · ${MODE_LABEL[result.mode]} · ${result.difficulty[0].toUpperCase()}${result.difficulty.slice(1)}`}
           </AppText>
         </View>
 
+        {inRun && !nextStep ? (
+          <Card hue="sky" tone="tint" style={{ gap: 2 }}>
+            <AppText variant="heading">{`${run.workout.name} complete!`}</AppText>
+            <AppText variant="label" color={colors.textMuted}>
+              {`You played all ${run.workout.steps.length} games. Nicely done.`}
+            </AppText>
+          </Card>
+        ) : null}
+
         <Animated.View entering={enter(100)}>
-          <Card
-            style={{ alignItems: 'center', gap: 4 }}
+          <View
+            style={styles.board}
             accessible
-            accessibilityLabel={`Score ${result.score}${outcome.isNewBest ? ', new personal best!' : ''}`}>
-            {outcome.isNewBest ? (
-              <View style={[styles.ribbon, { backgroundColor: palette.sunshine.base }]}>
-                <Trophy size={16} color={palette.sunshine.deep} />
-                <AppText variant="label" color={palette.sunshine.deep} style={{ fontFamily: fonts.black }}>
-                  New personal best!
-                </AppText>
-              </View>
-            ) : null}
-            <AppText variant="caption" color={colors.textMuted}>
-              SCORE
+            accessibilityLabel={`${game.name}. Score ${result.score}${outcome.isNewBest ? ', new personal best!' : ''}`}>
+            <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
+              {`${game.name} · ${MODE_LABEL[result.mode]} · ${result.difficulty[0].toUpperCase()}${result.difficulty.slice(1)}`}
             </AppText>
             <CountUp
               value={result.score}
               durationMs={Math.min(1400, 500 + result.score * 2)}
-              style={{ fontFamily: fonts.black, fontSize: 56, lineHeight: 64, color: hue.deep }}
+              style={{ fontFamily: fonts.black, fontSize: 60, lineHeight: 68, color: palette.sunshine.base }}
             />
-            {result.mode !== 'practice' && !outcome.isNewBest && outcome.previousBest > 0 ? (
-              <AppText variant="caption" color={colors.textMuted}>
-                Your best: {outcome.previousBest}
+            {outcome.isNewBest ? (
+              <Animated.View
+                entering={reduceMotion ? undefined : ZoomIn.delay(700).springify().damping(9)}
+                style={styles.ribbon}>
+                <Trophy size={16} color={palette.sunshine.deep} />
+                <AppText variant="label" color={palette.sunshine.deep} style={{ fontFamily: fonts.black }}>
+                  New personal best!
+                </AppText>
+              </Animated.View>
+            ) : outcome.previousBest > 0 ? (
+              <AppText variant="caption" color="#FFFFFF">
+                {`Your best: ${outcome.previousBest}`}
               </AppText>
             ) : null}
-          </Card>
+          </View>
         </Animated.View>
 
         <Animated.View entering={enter(200)} style={styles.tiles}>
-          <StatTile icon={Target} hue="mint" value={`${result.accuracy}%`} label="Accuracy" />
-          <StatTile icon={Star} hue="sky" value={`${result.correct}/${result.attempts}`} label="Correct" />
-          <StatTile icon={Flame} hue="peach" value={String(result.bestStreak)} label="Best streak" />
+          <StatTile compact icon={Target} hue="mint" value={`${result.accuracy}%`} label="Accuracy" />
+          <StatTile compact icon={Star} hue="sky" value={`${result.correct}/${result.attempts}`} label="Correct" />
+          <StatTile compact icon={Flame} hue="peach" value={String(result.bestStreak)} label="Best streak" />
+          {result.mode === 'rush' ? (
+            <StatTile compact icon={Timer} hue="lavender" value={formatClock(result.durationMs, false)} label="Time" />
+          ) : null}
+          {result.avgReactionMs !== undefined ? (
+            <StatTile compact icon={Timer} hue="grape" value={`${result.avgReactionMs} ms`} label="Average reaction" />
+          ) : null}
+          {result.longestSequence !== undefined ? (
+            <StatTile
+              compact
+              icon={Zap}
+              hue="grape"
+              value={`${result.longestSequence} ${result.gameId === 'reaction-rush' ? 'stars' : 'digits'}`}
+              label={result.gameId === 'reaction-rush' ? 'Biggest pattern' : 'Longest number'}
+            />
+          ) : null}
         </Animated.View>
-
-        {result.mode === 'rush' || result.avgReactionMs !== undefined || result.longestSequence !== undefined ? (
-          <Animated.View entering={enter(250)} style={styles.tiles}>
-            {result.mode === 'rush' ? (
-              <StatTile icon={Timer} hue="sky" value={formatClock(result.durationMs, false)} label="Time lasted" />
-            ) : null}
-            {result.avgReactionMs !== undefined ? (
-              <StatTile icon={Timer} hue="grape" value={`${result.avgReactionMs} ms`} label="Average reaction" />
-            ) : null}
-            {result.longestSequence !== undefined ? (
-              <StatTile
-                icon={Zap}
-                hue="grape"
-                value={`${result.longestSequence} ${result.gameId === 'reaction-rush' ? 'stars' : 'digits'}`}
-                label={result.gameId === 'reaction-rush' ? 'Biggest pattern' : 'Longest number'}
-              />
-            ) : null}
-          </Animated.View>
-        ) : null}
 
         <Animated.View entering={enter(300)}>
           <Card hue="lavender" tone="tint" style={{ gap: spacing.sm }}>
@@ -176,6 +255,7 @@ export default function Results() {
               </AppText>
             </View>
             <ProgressBar value={level.progress} label={`Level ${level.level} progress`} />
+            <Earned outcome={outcome} />
             {outcome.workoutBonusXp > 0 ? (
               <Bonus icon={Calendar} text={`Daily workout complete! +${outcome.workoutBonusXp} XP`} />
             ) : null}
@@ -256,31 +336,28 @@ export default function Results() {
           </Animated.View>
         ) : null}
 
-        <View style={{ gap: spacing.sm }}>
-          <Button
-            label="Play again"
-            icon={RotateCcw}
-            hue={game.hue}
-            onPress={() =>
-              openGame(game.id, { mode: result.mode, difficulty: result.difficulty, autostart: true, replace: true })
-            }
-            fullWidth
-          />
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label="Home" icon={House} variant="secondary" onPress={goHome} style={{ flex: 1 }} />
-            <Button
-              label="Change"
-              icon={Gamepad2}
-              variant="secondary"
-              onPress={() => openGame(game.id, { mode: result.mode, difficulty: result.difficulty, replace: true })}
-              style={{ flex: 1 }}
-              accessibilityHint="Pick a different round length or difficulty"
-            />
-          </View>
-        </View>
+        {result.score > 0 ? (
+          <Button label="Share my score" icon={Share2} variant="ghost" size="md" onPress={share} fullWidth />
+        ) : null}
       </Screen>
       {celebrate ? <Confetti seed={result.finishedAt % 1000} count={bigMoment ? 36 : 22} /> : null}
     </View>
+  );
+}
+
+/** A square button with just a picture, beside the main one. */
+function SquareButton({ icon: Icon, label, onPress }: { icon: typeof Star; label: string; onPress: () => void }) {
+  return (
+    <Chunky
+      color={colors.surface}
+      edge={colors.border}
+      outline={colors.border}
+      depth={6}
+      accessibilityLabel={label}
+      onPress={onPress}
+      faceStyle={styles.square}>
+      <Icon size={24} color={colors.primaryDeep} strokeWidth={2.6} />
+    </Chunky>
   );
 }
 
@@ -296,7 +373,19 @@ function Bonus({ icon: Icon, text }: { icon: typeof Star; text: string }) {
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: 6, paddingTop: spacing.md },
+  companion: { position: 'absolute', right: -52, bottom: 0 },
+  hero: { alignItems: 'center', gap: 2 },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  square: { width: 58, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
+  board: {
+    alignItems: 'center',
+    gap: 2,
+    padding: spacing.md,
+    borderRadius: radius.xl,
+    borderBottomWidth: 6,
+    borderBottomColor: shade(colors.stage),
+    backgroundColor: colors.stage,
+  },
   ribbon: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -304,9 +393,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
     borderRadius: radius.pill,
-    marginBottom: 4,
+    backgroundColor: palette.sunshine.base,
   },
-  tiles: { flexDirection: 'row', gap: spacing.sm },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   abilityIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   levelBadge: {

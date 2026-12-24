@@ -4,8 +4,13 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { SessionResult } from '@/games/types';
 import { applySession, emptyProfile, type Profile, type SessionOutcome } from '@/progression/profile';
+import { freeMonsters } from '@/monsters/collection';
+import { useHistory } from './history';
+import { useStory } from './story';
+import { useWorld } from './world';
 
 interface ProgressStore extends Profile {
+  /** Saves a finished round. Every mode ends here, so this is also where the village gets paid. */
   recordSession: (result: SessionResult) => SessionOutcome;
   resetProgress: () => void;
 }
@@ -15,9 +20,17 @@ export const useProgress = create<ProgressStore>()(
     (set, get) => ({
       ...emptyProfile(),
       recordSession: (result) => {
+        const { stars } = useStory.getState();
+        const before = freeMonsters(stars, get().stats);
         const { profile, outcome } = applySession(pickProfile(get()), result, new Date());
+        const free = freeMonsters(stars, profile.stats);
+        useHistory.getState().add(profile.history[0], get().history);
         set(profile);
-        return outcome;
+        return {
+          ...outcome,
+          ...useWorld.getState().earn(result, outcome, free),
+          joined: free.filter((id) => !before.includes(id)),
+        };
       },
       resetProgress: () => set(emptyProfile()),
     }),
@@ -33,7 +46,7 @@ export const useProgress = create<ProgressStore>()(
   ),
 );
 
-function pickProfile(s: Profile): Profile {
+export function pickProfile(s: Profile): Profile {
   return {
     xp: s.xp,
     totalGames: s.totalGames,

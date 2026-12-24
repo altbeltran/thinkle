@@ -1,14 +1,44 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
 
+import { DEFAULT_PAUSE_MS, type AnswerPause } from '@/games/pace';
 import type { ChoiceRound } from '@/games/types';
 import type { AnswerExtra } from './types';
 
-export type OptionState = 'idle' | 'correct' | 'wrong' | 'reveal' | 'dimmed';
+/** `picked`: chosen, and waiting for the match server to say whether it's right. */
+export type OptionState = 'idle' | 'picked' | 'correct' | 'wrong' | 'reveal' | 'dimmed';
 
 interface Options {
-  correctDelayMs?: number;
-  wrongDelayMs?: number;
+  /** How long the answer shows before the next question. */
+  pause?: AnswerPause;
   bonus?: (round: ChoiceRound<unknown>) => number;
+  /** How many taps the answer takes, for games where that differs. */
+  taps?: (round: ChoiceRound<unknown>) => number;
+}
+
+export interface ChoiceRounds<P> {
+  round: ChoiceRound<P>;
+  roundKey: number;
+  picked: string | null;
+  answer: (id: string) => void;
+  stateOf: (id: string) => OptionState;
+  /** True once the right answer may be shown. */
+  answered: boolean;
+  wasCorrect: boolean;
+}
+
+/** In a match against a friend, the questions and answers come from the server instead of this phone. */
+export const OnlineRounds = createContext<ChoiceRounds<unknown> | null>(null);
+
+/** Rounds for a choice game: made on this phone, or by the server when inside an online match. */
+export function useChoiceRounds<P>(
+  generate: () => ChoiceRound<P>,
+  onAnswer: (correct: boolean, extra?: AnswerExtra) => void,
+  paused: boolean,
+  options: Options = {},
+): ChoiceRounds<P> {
+  const online = use(OnlineRounds);
+  const local = useLocalRounds(generate, onAnswer, paused, options);
+  return (online as ChoiceRounds<P> | null) ?? local;
 }
 
 /**
@@ -19,12 +49,12 @@ interface Options {
  *  - measures how long each answer took (paused time excluded) for the speed bonus,
  *  - cleans up its timeout on unmount.
  */
-export function useChoiceRounds<P>(
+function useLocalRounds<P>(
   generate: () => ChoiceRound<P>,
   onAnswer: (correct: boolean, extra?: AnswerExtra) => void,
   paused: boolean,
-  { correctDelayMs = 450, wrongDelayMs = 1000, bonus }: Options = {},
-) {
+  { pause = DEFAULT_PAUSE_MS, bonus, taps }: Options,
+): ChoiceRounds<P> {
   const [round, setRound] = useState<ChoiceRound<P>>(() => generate());
   const [picked, setPicked] = useState<string | null>(null);
   const [roundKey, setRoundKey] = useState(0);
@@ -55,7 +85,8 @@ export function useChoiceRounds<P>(
       setPicked(id);
       const correct = id === round.correctId;
       const answerMs = shownAt.current === null ? undefined : Date.now() - shownAt.current;
-      onAnswer(correct, { answerMs, ...(bonus ? { bonus: bonus(round as ChoiceRound<unknown>) } : {}) });
+      const asked = round as ChoiceRound<unknown>;
+      onAnswer(correct, { answerMs, bonus: bonus?.(asked), taps: taps?.(asked) });
       timeout.current = setTimeout(
         () => {
           setRound(generateRef.current());
@@ -63,10 +94,10 @@ export function useChoiceRounds<P>(
           setPicked(null);
           locked.current = false;
         },
-        correct ? correctDelayMs : wrongDelayMs,
+        correct ? pause.right : pause.wrong,
       );
     },
-    [round, paused, onAnswer, bonus, correctDelayMs, wrongDelayMs],
+    [round, paused, onAnswer, bonus, taps, pause],
   );
 
   const stateOf = (id: string): OptionState => {

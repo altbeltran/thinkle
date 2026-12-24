@@ -4,25 +4,30 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
-import { Mascot } from '@/components/Mascot';
+import { Mo } from '@/components/Mo';
+import { Student } from '@/components/Student';
 import { AppText } from '@/components/ui/AppText';
 import { Backdrop } from '@/components/ui/Backdrop';
 import { useReduceMotion } from '@/hooks/useMotion';
+import { useGuide } from '@/store/guide';
 import { useSettings } from '@/store/settings';
+import { useWardrobe } from '@/store/wardrobe';
 import { colors, fonts, palette } from '@/theme/tokens';
 
 const SPLASH_MS = 1700;
 
-/** Animated splash: logo + Mo, then on to onboarding (first run) or home. */
+/** Animated splash: the logo with Mo, and your student once you have one. Everyone sees the opening film once after it. */
 export default function Splash() {
   const onboarded = useSettings((s) => s.onboarded);
+  const chosen = useWardrobe((s) => s.chosen);
+  const sawFilm = useGuide((s) => s.sawFilm);
   const reduceMotion = useReduceMotion();
 
   const left = useRef(false);
   const go = () => {
     if (left.current) return;
     left.current = true;
-    router.replace(onboarded ? '/home' : '/onboarding');
+    router.replace(!sawFilm ? '/opening' : onboarded ? '/home' : '/onboarding');
   };
 
   useEffect(() => {
@@ -40,7 +45,7 @@ export default function Splash() {
       <Backdrop />
       <View style={styles.center}>
         <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)}>
-          <Mascot mood="excited" size={190} />
+          {chosen ? <Student mood="excited" size={210} /> : <Mo mood="excited" size={180} />}
         </Animated.View>
         <Animated.View
           entering={reduceMotion ? undefined : FadeInDown.delay(250).duration(500)}

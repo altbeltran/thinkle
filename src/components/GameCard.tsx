@@ -1,5 +1,6 @@
-import { ChevronRight, Trophy } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { Trophy } from 'lucide-react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -10,28 +11,76 @@ import Animated, {
 
 import type { GameDefinition } from '@/games/registry';
 import { useReduceMotion } from '@/hooks/useMotion';
-import { haptic } from '@/lib/feedback';
-import { colors, fonts, palette, radius, shadows, spacing } from '@/theme/tokens';
+import { colors, fonts, palette, radius, type Hue } from '@/theme/tokens';
+import { resourceFor } from '@/world/rewards';
+import { RESOURCES } from '@/world/resources';
 import { GameArt } from './game/GameArt';
 import { AppText } from './ui/AppText';
-import { Bouncy } from './ui/Bouncy';
+import { Chunky } from './ui/Chunky';
+import { ResourceIcon } from './world/ResourceIcon';
 
 export interface GameCardProps {
   game: GameDefinition;
   onPress: () => void;
   best?: number;
-  /** "tile" = grid card, "row" = full-width list row. */
-  layout?: 'tile' | 'row';
   badge?: string;
 }
 
-export function GameCard({ game, onPress, best, layout = 'row', badge }: GameCardProps) {
-  const hue = palette[game.hue];
+/** A game on the Play tab: its picture, name, your best score and what it earns for the village. */
+export function GameCard({ game, onPress, best, badge }: GameCardProps) {
+  const earns = resourceFor(game.id);
+  return (
+    <GridTile
+      hue={game.hue}
+      name={game.name}
+      art={
+        <View>
+          <GameArt id={game.id} size={58} />
+          <View style={styles.earns}>
+            <ResourceIcon id={earns} size={24} />
+          </View>
+        </View>
+      }
+      badge={badge}
+      onPress={onPress}
+      label={`${game.name}. ${game.tagline}. Skill: ${game.skill}. Earns ${RESOURCES.find((r) => r.id === earns)!.name}.${best ? ` Best score ${best}.` : ''}${badge ? ` ${badge}.` : ''}`}
+      hint="Opens the game">
+      {best ? (
+        <View style={styles.best}>
+          <Trophy size={12} color={colors.text} strokeWidth={2.6} />
+          <AppText variant="caption" style={styles.small}>
+            {best}
+          </AppText>
+        </View>
+      ) : (
+        <AppText variant="caption" style={styles.small}>
+          {game.skill}
+        </AppText>
+      )}
+    </GridTile>
+  );
+}
+
+export interface GridTileProps {
+  hue: Hue;
+  name: string;
+  art: ReactNode;
+  badge?: string;
+  label: string;
+  hint?: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+  /** One small line under the name. */
+  children?: ReactNode;
+}
+
+/** A square, colorful button in a grid. Its picture wiggles as you press it. */
+export function GridTile({ hue, name, art, badge, label, hint, onPress, style, children }: GridTileProps) {
   const reduceMotion = useReduceMotion();
+  const { width } = useWindowDimensions();
   const tilt = useSharedValue(0);
   const wiggle = () => {
     if (reduceMotion) return;
-    // The game's picture gives a happy little wiggle as you press it.
     tilt.value = withSequence(
       withTiming(-9, { duration: 70 }),
       withTiming(8, { duration: 90 }),
@@ -39,129 +88,64 @@ export function GameCard({ game, onPress, best, layout = 'row', badge }: GameCar
     );
   };
   const artStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.value}deg` }] }));
-  const a11y = `${game.name}. ${game.tagline}. Skill: ${game.skill}.${best ? ` Best score ${best}.` : ''}${badge ? ` ${badge}.` : ''}`;
-
-  if (layout === 'tile') {
-    return (
-      <Bouncy
-        accessibilityRole="button"
-        accessibilityLabel={a11y}
-        accessibilityHint="Opens the game"
-        onPressIn={wiggle}
-        onPress={() => {
-          haptic('tap');
-          onPress();
-        }}
-        style={[styles.tile, shadows.soft, { borderColor: hue.base + '66' }]}>
-        <View style={[styles.tileTop, { backgroundColor: hue.soft }]}>
-          <Animated.View style={artStyle}>
-            <GameArt id={game.id} size={64} />
-          </Animated.View>
-          {badge ? <Badge text={badge} color={hue.deep} /> : null}
-        </View>
-        <View style={styles.tileBody}>
-          <AppText variant="subheading" numberOfLines={1} style={{ fontFamily: fonts.heavy }}>
-            {game.name}
-          </AppText>
-          <AppText variant="caption" color={colors.textMuted} numberOfLines={2}>
-            {game.tagline}
-          </AppText>
-          <View style={[styles.skill, { backgroundColor: hue.soft }]}>
-            <AppText variant="caption" color={hue.deep} style={{ fontFamily: fonts.heavy, fontSize: 12 }}>
-              {game.skill}
-            </AppText>
-          </View>
-        </View>
-      </Bouncy>
-    );
-  }
-
   return (
-    <Bouncy
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      accessibilityHint="Opens the game"
+    <Chunky
+      color={palette[hue].base}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
       onPressIn={wiggle}
-      onPress={() => {
-        haptic('tap');
-        onPress();
-      }}
-      style={[styles.row, shadows.soft, { borderColor: hue.base + '66' }]}>
-      <Animated.View style={artStyle}>
-        <GameArt id={game.id} size={52} />
-      </Animated.View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 }}>
-          <AppText variant="subheading" numberOfLines={1} style={{ fontFamily: fonts.heavy }}>
-            {game.name}
-          </AppText>
-          {badge ? <Badge text={badge} color={hue.deep} inline /> : null}
-        </View>
-        <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
-          {game.tagline}
-        </AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
-          <View style={[styles.skill, { backgroundColor: hue.soft, marginTop: 0 }]}>
-            <AppText variant="caption" color={hue.deep} style={{ fontFamily: fonts.heavy, fontSize: 12 }}>
-              {game.skill}
-            </AppText>
-          </View>
-          {best ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Trophy size={14} color={palette.sunshine.deep} strokeWidth={2.5} />
-              <AppText variant="caption" color={colors.textMuted} style={{ fontFamily: fonts.bold }}>
-                Best {best}
-              </AppText>
-            </View>
-          ) : null}
-        </View>
-      </View>
-      <View style={[styles.chevron, { backgroundColor: hue.soft }]}>
-        <ChevronRight size={20} color={hue.deep} strokeWidth={3} />
-      </View>
-    </Bouncy>
-  );
-}
-
-function Badge({ text, color, inline }: { text: string; color: string; inline?: boolean }) {
-  return (
-    <View style={[styles.badge, { backgroundColor: color }, !inline && styles.badgeFloating]}>
-      <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.heavy, fontSize: 11, lineHeight: 14 }}>
-        {text}
+      onPress={onPress}
+      style={style}
+      faceStyle={styles.tile}>
+      <Animated.View style={artStyle}>{art}</Animated.View>
+      <AppText
+        variant="label"
+        center
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.name, width < 380 && styles.narrow, width < 350 && styles.narrowest]}>
+        {name}
       </AppText>
-    </View>
+      {children}
+      {badge ? (
+        <View style={[styles.badge, { backgroundColor: palette[hue].deep }]}>
+          <AppText variant="caption" color="#FFFFFF" style={styles.badgeText}>
+            {badge}
+          </AppText>
+        </View>
+      ) : null}
+    </Chunky>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
+  tile: { alignItems: 'center', justifyContent: 'center', paddingTop: 12, paddingBottom: 8, paddingHorizontal: 4 },
+  name: { fontFamily: fonts.black, marginTop: 4 },
+  // Three in a row on a narrow phone: the longest name is Rainbow Math
+  narrow: { fontSize: 12.8 },
+  narrowest: { fontSize: 11 },
+  small: { fontFamily: fonts.heavy, lineHeight: 16 },
+  best: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  earns: {
+    position: 'absolute',
+    right: -14,
+    bottom: -4,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    paddingVertical: spacing.xs,
-    paddingLeft: spacing.xs,
-    paddingRight: spacing.sm,
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
   },
-  tile: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-  },
-  tileTop: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md },
-  tileBody: { padding: spacing.sm, paddingTop: spacing.xs, gap: 2 },
-  skill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+  badge: {
+    position: 'absolute',
+    top: -8,
+    alignSelf: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 1,
     borderRadius: radius.pill,
-    marginTop: 6,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
-  chevron: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill },
-  badgeFloating: { position: 'absolute', top: 8, right: 8 },
+  badgeText: { fontFamily: fonts.black, fontSize: 11, lineHeight: 14 },
 });

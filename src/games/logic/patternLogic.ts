@@ -1,18 +1,28 @@
-import { numericOptions, pick, randInt } from '../rng';
+import { colorsFor, getColor } from '../colors';
+import { numericOptions, pick, randInt, sample, shuffle } from '../rng';
 import { rampTier } from '../scoring';
 import type { ChoiceRound, Difficulty, Rng } from '../types';
 
 /**
- * Pattern Path — spot the rule in a number sequence and fill in the gap.
+ * Pattern Path — a path of stepping stones follows a rule.
+ *  - "gap":   a numbered stone is missing; find the number.
+ *  - "shape": the stones show shapes; find the missing one.
+ *  - "odd":   every stone is there, but one is wrong; tap it.
  * After every answer the rule is shown in plain words so players learn from it.
  */
+export type PatternVariant = 'gap' | 'shape' | 'odd';
 export type PatternKind = 'add' | 'subtract' | 'multiply' | 'alternate' | 'growing' | 'squares' | 'fibonacci';
 
 export interface PatternPrompt {
-  kind: PatternKind;
-  items: (number | null)[];
-  missingIndex: number;
+  variant: PatternVariant;
+  /** Numbers, or color keys for shape stones (each color always has its own shape). Null is the gap. */
+  items: (number | string | null)[];
+  /** gap, shape: where the missing stone goes. */
+  missingIndex?: number;
+  /** The rule in words. Online it only arrives with the answer. */
   rule: string;
+  /** odd: the number that belongs on the wrong stone. */
+  fix?: number;
 }
 
 const KINDS_BY_TIER: readonly PatternKind[][] = [
@@ -81,14 +91,39 @@ export function buildSequence(kind: PatternKind, length: number, rng: Rng): { va
   }
 }
 
+/** Repeating shapes, as positions in a small set: "aab" is two of one, then one of another. */
+const SHAPE_PATTERNS: readonly string[][] = [
+  ['ab', 'aab', 'abb'],
+  ['aab', 'abb', 'abc', 'aabb'],
+  ['abc', 'aabb', 'abac', 'abcb'],
+];
+
+/** Kinds that stay clear when one number is wrong: no other rule fits the rest. */
+const ODD_KINDS: readonly PatternKind[][] = [
+  ['add', 'subtract'],
+  ['add', 'subtract'],
+  ['add', 'subtract', 'multiply'],
+  ['add', 'subtract', 'multiply', 'squares'],
+];
+
+/** Right answers in a round before each kind of path joins in. */
+const PATTERN_UNLOCKS: Record<PatternVariant, number> = { gap: 0, shape: 1, odd: 4 };
+/** Number paths come up more often than each of the others. */
+const GAP_SHARE = 0.4;
+
 export function generatePatternRound(
   difficulty: Difficulty,
   correctSoFar: number,
   rng: Rng,
 ): ChoiceRound<PatternPrompt> {
   const tier = Math.min(rampTier(START_TIER[difficulty], correctSoFar, 5, 1), KINDS_BY_TIER.length - 1);
-  const kind = pick(rng, KINDS_BY_TIER[tier]);
+  const tricks = (['shape', 'odd'] as const).filter((v) => correctSoFar >= PATTERN_UNLOCKS[v]);
+  const variant: PatternVariant = tricks.length === 0 || rng() < GAP_SHARE ? 'gap' : pick(rng, tricks);
   const length = difficulty === 'hard' ? 6 : 5;
+  if (variant === 'shape') return shapeRound(difficulty, tier, rng);
+  if (variant === 'odd') return oddRound(tier, length, rng);
+
+  const kind = pick(rng, KINDS_BY_TIER[tier]);
   const { values, rule } = buildSequence(kind, length, rng);
   // Easy hides the last number; harder levels may hide any of the later numbers.
   // (Fibonacci needs two visible seeds before the gap.)
@@ -99,8 +134,54 @@ export function generatePatternRound(
   const options = numericOptions(rng, answer, 4, Math.max(3, Math.round(Math.abs(answer) * 0.25)));
   return {
     kind: 'choice',
-    prompt: { kind, items, missingIndex, rule },
+    prompt: { variant, items, missingIndex, rule },
     options: options.map((v) => ({ id: String(v), label: String(v) })),
     correctId: String(answer),
+  };
+}
+
+const shapeName = (key: string) => getColor(key).symbol;
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+function shapeRound(difficulty: Difficulty, tier: number, rng: Rng): ChoiceRound<PatternPrompt> {
+  const pattern = pick(rng, SHAPE_PATTERNS[Math.min(tier, SHAPE_PATTERNS.length - 1)]);
+  const colors = sample(rng, colorsFor(difficulty === 'easy' ? 'medium' : 'hard'), 4).map((c) => c.key);
+  const unit = [...pattern].map((letter) => colors['abc'.indexOf(letter)]);
+  const length = 7;
+  const values = Array.from({ length }, (_, i) => unit[i % unit.length]);
+  // One whole turn of the pattern is always in sight before the gap.
+  const missingIndex = difficulty === 'easy' ? length - 1 : randInt(rng, unit.length, length - 1);
+  const used = colors.slice(0, new Set(pattern).size);
+  const options = shuffle(rng, colors.slice(0, Math.max(3, used.length + 1)));
+  return {
+    kind: 'choice',
+    prompt: {
+      variant: 'shape',
+      items: values.map((v, i) => (i === missingIndex ? null : v)),
+      missingIndex,
+      rule: `${capital(unit.map(shapeName).join(', '))}, again and again`,
+    },
+    options: options.map((key) => ({ id: key, label: capital(shapeName(key)), colorKey: key })),
+    correctId: values[missingIndex],
+  };
+}
+
+/** The answer id for tapping a stone on the path itself. */
+export function stoneId(index: number): string {
+  return `stone-${index}`;
+}
+
+function oddRound(tier: number, length: number, rng: Rng): ChoiceRound<PatternPrompt> {
+  const { values, rule } = buildSequence(pick(rng, ODD_KINDS[tier]), length, rng);
+  const wrongIndex = randInt(rng, 1, length - 1);
+  const right = values[wrongIndex];
+  let wrong = right;
+  while (wrong === right || wrong < 1 || values.includes(wrong)) wrong = right + randInt(rng, -3, 3);
+  const items = values.map((v, i) => (i === wrongIndex ? wrong : v));
+  return {
+    kind: 'choice',
+    prompt: { variant: 'odd', items, rule, fix: right },
+    options: items.map((v, i) => ({ id: stoneId(i), label: String(v) })),
+    correctId: stoneId(wrongIndex),
   };
 }

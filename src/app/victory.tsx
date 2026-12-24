@@ -1,10 +1,22 @@
 import { Redirect, router } from 'expo-router';
-import { ChevronRight, Map, PartyPopper, RotateCcw, Star } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Heart,
+  KeyRound,
+  Map,
+  PartyPopper,
+  RotateCcw,
+  Shield,
+  Sparkles,
+  Star,
+} from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 
 import { AchievementMedal } from '@/components/AchievementBadge';
+import { GoalPanel } from '@/components/story/GoalPanel';
+import { MATCH_MONSTER, Student } from '@/components/Student';
 import { Monster } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -12,11 +24,19 @@ import { Card } from '@/components/ui/Card';
 import { Confetti } from '@/components/ui/Confetti';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
+import { Earned } from '@/components/world/Earned';
 import { formatClock } from '@/games/timer';
 import { useReduceMotion } from '@/hooks/useMotion';
 import { haptic, playSound } from '@/lib/feedback';
 import { levelFromXp } from '@/progression/levels';
-import { getChapter, getLevel, getMonster } from '@/story/chapters';
+import { PLUS_COUNTS, canEnterLand } from '@/plus/access';
+import { useAccess } from '@/store/entitlements';
+import { getMonster } from '@/monsters/catalog';
+import { friendOf } from '@/monsters/friends';
+import { ALL_LEVELS, getChapter, getLevel } from '@/story/chapters';
+import { KEY_LANDS, keysWon } from '@/story/goal';
+import { useStory } from '@/store/story';
+import { useWorld } from '@/store/world';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
@@ -34,6 +54,9 @@ export default function Victory() {
   const result = useLastSession((s) => s.result);
   const outcome = useLastSession((s) => s.outcome);
   const xp = useProgress((s) => s.xp);
+  const friends = useWorld((s) => s.monsters);
+  const access = useAccess();
+  const stars = useStory((s) => s.stars);
   const reduceMotion = useReduceMotion();
 
   const won = !!story?.won;
@@ -60,37 +83,74 @@ export default function Victory() {
   const hue = palette[chapter.hue];
   const next = story.unlockedLevelId ? getLevel(story.unlockedLevelId) : null;
   const nextChapter = next ? getChapter(next.chapterId) : null;
+  // The free part of the story ends here. This is the one moment Thinkle mentions Plus by itself.
+  const nextIsPlus = !!nextChapter && !canEnterLand(access, nextChapter.id);
   const playerLevel = levelFromXp(xp);
   const enter = (delay: number) => (reduceMotion ? undefined : FadeInUp.delay(delay).duration(400));
   const left = story.hp - story.damage;
 
+  const key = story.chapterCleared ? chapter.key : undefined;
+  const ranAway = won && !!level.runsAway;
+  // Some creatures come back in later levels. Only the first time makes a new friend.
+  const newFriend =
+    won &&
+    story.firstClear &&
+    !ranAway &&
+    ALL_LEVELS.filter((l) => l.monsterId === monster.id && !l.runsAway && (stars[l.id] ?? 0) > 0).length === 1;
+  const ribbon = story.storyComplete
+    ? { icon: PartyPopper, text: 'Story complete!' }
+    : story.chapterCleared
+      ? { icon: PartyPopper, text: `${chapter.bonus ? 'Bonus land' : `Land ${chapter.number}`} complete!` }
+      : story.firstClear && level.boss
+        ? { icon: Shield, text: 'Mini-boss beaten!' }
+        : newFriend
+          ? { icon: Heart, text: 'New friend!' }
+          : null;
+
   const title = story.storyComplete
     ? 'You saved the Thinkle Kingdom!'
-    : story.chapterCleared
-      ? `${chapter.land} is saved!`
-      : won
-        ? `${monster.name} is free!`
-        : 'So close!';
+    : key
+      ? `You won the ${key}!`
+      : story.chapterCleared
+        ? `${chapter.land} is saved!`
+        : ranAway
+          ? `${monster.name} got away!`
+          : won
+            ? `${monster.name} is free!`
+            : 'So close!';
   const body = won
     ? story.storyComplete
-      ? 'Every last wisp of the Muddle is gone. Mo is so proud of you!'
-      : `You cleared the Muddle in ${formatClock(story.elapsedMs, false)}.`
+      ? 'The Brain Fog is gone, down to the very last wisp. Every mind is clear, and Mo is so proud of you!'
+      : `${ranAway ? 'You broke through' : 'You cleared the Brain Fog'} in ${formatClock(story.elapsedMs, false)}.`
     : `You cleared ${story.damage} of ${story.hp} fog. Only ${left} more ${left === 1 ? 'hit' : 'hits'} to go — you can do it!`;
 
   return (
     <View style={{ flex: 1 }}>
       <Screen background={hue.soft} decorated={false}>
         <View style={styles.hero}>
-          {big ? (
+          {ribbon ? (
             <View style={[styles.ribbon, { backgroundColor: palette.sunshine.base }]}>
-              <PartyPopper size={16} color={palette.sunshine.deep} />
+              <ribbon.icon size={16} color={palette.sunshine.deep} strokeWidth={2.6} />
               <AppText variant="label" color={palette.sunshine.deep} style={{ fontFamily: fonts.black }}>
-                {story.storyComplete ? 'Story complete!' : `Land ${chapter.number} complete!`}
+                {ribbon.text}
               </AppText>
             </View>
           ) : null}
-          <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)}>
-            <Monster monster={monster} mood={won ? 'freed' : 'muddled'} size={160} />
+          <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)} style={styles.friends}>
+            <Student mood={won ? 'excited' : 'encouraging'} size={Math.round(FIGURE * MATCH_MONSTER)} />
+            <View>
+              <Monster
+                monster={monster}
+                mood={won && !ranAway ? 'freed' : 'muddled'}
+                look={friendOf(friends, monster.id).wears}
+                size={FIGURE}
+              />
+              {key ? (
+                <View style={[styles.key, { backgroundColor: hue.base }]} accessible={false}>
+                  <KeyRound size={30} color={colors.text} strokeWidth={2.6} />
+                </View>
+              ) : null}
+            </View>
           </Animated.View>
           <AppText variant="title" center accessibilityLiveRegion="polite">
             {title}
@@ -99,6 +159,19 @@ export default function Victory() {
             {body}
           </AppText>
         </View>
+
+        {key || story.storyComplete ? (
+          <Animated.View entering={enter(60)} style={{ gap: 6 }}>
+            <GoalPanel stars={stars} />
+            {key ? (
+              <AppText variant="label" center>
+                {keysWon(stars) === KEY_LANDS.length
+                  ? 'That’s all four! Brain Fog Castle is open.'
+                  : `${keysWon(stars)} of ${KEY_LANDS.length} keys. Win them all to open Brain Fog Castle.`}
+              </AppText>
+            ) : null}
+          </Animated.View>
+        ) : null}
 
         {won ? (
           <Animated.View entering={enter(100)}>
@@ -151,6 +224,12 @@ export default function Victory() {
           </Animated.View>
         )}
 
+        {newFriend ? (
+          <AppText variant="label" center style={{ fontFamily: fonts.heavy }}>
+            {`${monster.name} lives in your village now. Say hello in Monsters!`}
+          </AppText>
+        ) : null}
+
         <Animated.View entering={enter(200)}>
           <View style={[styles.quote, { borderColor: hue.base }]}>
             <AppText variant="caption" color={hue.deep} style={{ fontFamily: fonts.black }}>
@@ -164,12 +243,26 @@ export default function Victory() {
           <Animated.View entering={enter(260)}>
             <Card hue={nextChapter.hue} tone="tint" style={{ gap: 4 }}>
               <AppText variant="caption" color={palette[nextChapter.hue].deep} style={{ fontFamily: fonts.black }}>
-                {`NEW LAND OPEN · LAND ${nextChapter.number}`}
+                {nextIsPlus
+                  ? `THE STORY GOES ON · LAND ${nextChapter.number}`
+                  : `NEW LAND OPEN · LAND ${nextChapter.number}`}
               </AppText>
               <AppText variant="heading">{nextChapter.land}</AppText>
               <AppText variant="label" color={colors.textMuted}>
-                {nextChapter.blurb}
+                {nextIsPlus
+                  ? `${nextChapter.land} is one of ${PLUS_COUNTS.lands} more lands in Thinkle Plus. Pay once and keep them for good.`
+                  : nextChapter.blurb}
               </AppText>
+              {nextIsPlus ? (
+                <Button
+                  label="See what’s in Plus"
+                  icon={Sparkles}
+                  variant="secondary"
+                  size="md"
+                  onPress={() => router.push('/plus')}
+                  style={{ marginTop: spacing.xs }}
+                />
+              ) : null}
             </Card>
           </Animated.View>
         ) : null}
@@ -183,6 +276,7 @@ export default function Victory() {
               </AppText>
             </View>
             <ProgressBar value={playerLevel.progress} label={`Level ${playerLevel.level} progress`} />
+            <Earned outcome={outcome} />
             {outcome.levelAfter > outcome.levelBefore ? (
               <AppText variant="label" color={palette.lavender.deep}>
                 {`Level up! You reached level ${outcome.levelAfter}.`}
@@ -200,7 +294,7 @@ export default function Victory() {
         </Animated.View>
 
         <View style={{ gap: spacing.sm }}>
-          {won && next ? (
+          {won && next && !nextIsPlus ? (
             <Button
               label={story.chapterCleared ? `On to ${nextChapter?.land}` : 'Next level'}
               iconRight={ChevronRight}
@@ -221,7 +315,14 @@ export default function Victory() {
             />
           ) : null}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label="Map" icon={Map} variant="secondary" onPress={toMap} style={{ flex: 1 }} />
+            <Button
+              label="Map"
+              icon={Map}
+              variant={nextIsPlus ? 'primary' : 'secondary'}
+              hue={nextIsPlus ? chapter.hue : undefined}
+              onPress={toMap}
+              style={{ flex: 1 }}
+            />
             {won && story.stars < 3 ? (
               <Button
                 label="Replay"
@@ -240,7 +341,11 @@ export default function Victory() {
   );
 }
 
+/** How big the creature is. The student beside it is as tall. */
+const FIGURE = 120;
+
 const styles = StyleSheet.create({
+  friends: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
   hero: { alignItems: 'center', gap: 6, paddingTop: spacing.md },
   ribbon: {
     flexDirection: 'row',
@@ -249,6 +354,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
     borderRadius: radius.pill,
+  },
+  key: {
+    position: 'absolute',
+    right: -14,
+    bottom: 0,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stars: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   quote: {

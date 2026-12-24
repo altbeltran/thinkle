@@ -300,6 +300,126 @@ sound(
   { wet: 0.28, extra: (b) => addNoise(b, 0.38, 0.6, 0.04, 4000, 9000) },
 );
 
+// What creatures say when you tap them: six little voices.
+const VOICE = { wet: 0.16, peak: 0.55 };
+sound(
+  'squeak',
+  0.42,
+  [
+    ['soft', 'A5', 0, 0.12, 0.5, 'E6'],
+    ['soft', 'C6', 0.13, 0.18, 0.5, 'G6'],
+  ],
+  VOICE,
+);
+sound(
+  'bubble',
+  0.45,
+  [
+    ['soft', 'D4', 0, 0.11, 0.5, 'A4'],
+    ['soft', 'F4', 0.1, 0.11, 0.5, 'C5'],
+    ['soft', 'A4', 0.2, 0.14, 0.5, 'F5'],
+  ],
+  VOICE,
+);
+sound(
+  'chime',
+  0.7,
+  [
+    ['bell', 'E6', 0, 0.4, 0.35],
+    ['bell', 'B6', 0.1, 0.45, 0.3],
+  ],
+  VOICE,
+);
+sound(
+  'rumble',
+  0.7,
+  [
+    ['soft', 'F3', 0, 0.26, 0.6, 'A3'],
+    ['soft', 'A3', 0.22, 0.34, 0.6, 'D3'],
+    ['marimba', 'F3', 0, 0.2, 0.25],
+  ],
+  VOICE,
+);
+sound(
+  'hum',
+  0.6,
+  [
+    ['soft', 'G4', 0, 0.22, 0.5, 'A4'],
+    ['soft', 'A4', 0.2, 0.3, 0.5, 'E4'],
+  ],
+  VOICE,
+);
+sound(
+  'beep',
+  0.5,
+  [
+    ['marimba', 'G5', 0, 0.1, 0.5],
+    ['marimba', 'G5', 0.12, 0.1, 0.5],
+    ['bell', 'D6', 0.24, 0.22, 0.3],
+  ],
+  VOICE,
+);
+
+// Inside the games. New sounds go at the end, so the noise in the ones above never changes.
+// Steps climb with every star found, lock opened and drop poured.
+['E5', 'G5', 'A5', 'B5', 'D6', 'E6'].forEach((note, i) =>
+  sound(`step${i + 1}`, 0.24, [['marimba', note, 0, 0.18, 0.5]], { wet: 0.1, peak: 0.55 }),
+);
+// A bubble pops: a quick rise that ends in a tiny snap.
+sound('pop', 0.16, [['soft', 'A4', 0, 0.07, 0.6, 'A5']], {
+  wet: 0.05,
+  peak: 0.6,
+  extra: (b) => addNoise(b, 0.045, 0.02, 0.5, 6000),
+});
+// Something lands in water or paint.
+sound('splash', 0.42, [['soft', 'D5', 0, 0.12, 0.45, 'A4']], {
+  wet: 0.18,
+  peak: 0.5,
+  extra: (b) => addNoise(b, 0.02, 0.24, 0.5, 2600, 700),
+});
+// The sky turns, or a vault door swings open.
+sound('whoosh', 0.5, [], { wet: 0.16, peak: 0.45, extra: (b) => addNoise(b, 0, 0.42, 0.6, 500, 4200) });
+// A golden question arrives.
+sound(
+  'golden',
+  0.9,
+  [
+    ['bell', 'G5', 0, 0.5, 0.3],
+    ['bell', 'D6', 0.09, 0.5, 0.3],
+    ['bell', 'G6', 0.18, 0.6, 0.28],
+  ],
+  { wet: 0.26, peak: 0.6 },
+);
+
+// The opening story. A music box phrase for the bright world…
+sound(
+  'storyBright',
+  3.4,
+  [
+    ...['G5', 'C6', 'E6', 'D6', 'G6'].map((n, i) => ['bell', n, [0, 0.32, 0.64, 1.12, 1.6][i], 1.3, 0.3]),
+    ...['C4', 'G4', 'F4', 'C5'].map((n, i) => ['marimba', n, [0, 0.64, 1.12, 1.6][i], 0.9, 0.26]),
+  ],
+  { wet: 0.34, room: 0.84, peak: 0.6 },
+);
+// …a low swell as the fog rolls in…
+sound(
+  'storyFog',
+  2.6,
+  [
+    ['soft', 'D3', 0, 2.1, 0.6, 'C3'],
+    ['soft', 'F3', 0.3, 1.9, 0.42, 'D#3'],
+    ['soft', 'G#3', 0.7, 1.5, 0.28, 'G3'],
+  ],
+  { wet: 0.32, room: 0.84, peak: 0.6, extra: (b) => addNoise(b, 0, 2.1, 0.5, 260, 900) },
+);
+// …and a light that climbs into the sky.
+sound(
+  'storyLight',
+  2.2,
+  ['C5', 'E5', 'G5', 'B5', 'D6', 'G6', 'B6'].map((n, i) => ['bell', n, i * 0.11, 0.9, 0.24 + i * 0.02]),
+  { wet: 0.36, room: 0.84, peak: 0.6, extra: (b) => addNoise(b, 0, 1.1, 0.06, 1500, 8000) },
+);
+
 // Remove files from the old sound set.
 for (const old of ['correct.wav']) {
   const p = path.join(OUT, old);

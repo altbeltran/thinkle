@@ -1,10 +1,10 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
-import { haptic, playSound } from '@/lib/feedback';
-import { colors, fonts, palette, radius, touchTarget, type Hue } from '@/theme/tokens';
+import { shade } from '@/theme/shade';
+import { colors, fonts, palette, touchTarget, type Hue } from '@/theme/tokens';
 import { AppText } from './AppText';
-import { Bouncy } from './Bouncy';
+import { Chunky } from './Chunky';
 
 /** `sunny` is the bright yellow call to action, for use on solid brand-colored cards. */
 type Variant = 'primary' | 'secondary' | 'soft' | 'ghost' | 'sunny';
@@ -45,16 +45,6 @@ function scheme(variant: Variant, hue?: Hue) {
   }
 }
 
-/** Darkens a hex color for the chunky 3-D bottom edge. */
-function shade(hex: string, amount = 0.22): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.max(0, Math.round(v * (1 - amount)));
-  const r = f((n >> 16) & 255);
-  const g = f((n >> 8) & 255);
-  const b = f(n & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
-}
-
 export function Button({
   label,
   onPress,
@@ -70,55 +60,39 @@ export function Button({
   sound = true,
 }: ButtonProps) {
   const c = scheme(variant, hue);
-  const height = size === 'lg' ? 58 : touchTarget;
-  const edge = variant === 'ghost' ? 0 : 4;
+  const lg = size === 'lg';
+  const ghost = variant === 'ghost';
   return (
-    <Bouncy
-      scaleTo={0.96}
-      accessibilityRole="button"
+    <Chunky
+      color={c.bg}
+      edge={c.edge}
+      outline={variant === 'secondary' ? colors.border : undefined}
+      depth={ghost ? 0 : lg ? 6 : 4}
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={() => {
-        if (sound) playSound('tap');
-        haptic('tap');
-        onPress();
-      }}
-      style={[fullWidth && { alignSelf: 'stretch' }, { opacity: disabled ? 0.5 : 1 }, style]}>
-      {({ pressed }) => (
-        <View
-          style={[
-            styles.base,
-            {
-              minHeight: height,
-              backgroundColor: c.bg,
-              borderColor: c.edge,
-              borderBottomWidth: pressed ? edge / 2 : edge,
-              borderWidth: variant === 'secondary' ? 2 : variant === 'ghost' ? 0 : 0,
-              paddingHorizontal: size === 'lg' ? 24 : 18,
-              transform: [{ translateY: pressed && !disabled ? edge / 2 : 0 }],
-            },
-            variant === 'secondary' && { borderBottomWidth: pressed ? 2 : 4 },
-          ]}>
-          {Icon ? <Icon size={size === 'lg' ? 22 : 20} color={c.fg} strokeWidth={2.5} /> : null}
-          <AppText
-            variant="subheading"
-            color={c.fg}
-            style={{ fontFamily: fonts.heavy, fontSize: size === 'lg' ? 18 : 16 }}
-            numberOfLines={1}>
-            {label}
-          </AppText>
-          {IconRight ? <IconRight size={size === 'lg' ? 22 : 20} color={c.fg} strokeWidth={2.5} /> : null}
-        </View>
-      )}
-    </Bouncy>
+      sound={sound}
+      onPress={onPress}
+      style={[fullWidth && { alignSelf: 'stretch' }, disabled && { opacity: 0.5 }, style]}
+      faceStyle={[styles.base, { minHeight: lg ? 54 : touchTarget - 4, paddingHorizontal: lg ? 20 : 16 }]}>
+      {Icon ? <Icon size={lg ? 22 : 20} color={c.fg} strokeWidth={2.5} /> : null}
+      <AppText
+        variant="subheading"
+        color={c.fg}
+        style={{ fontFamily: fonts.heavy, fontSize: lg ? 18 : 16, flexShrink: 1 }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}>
+        {label}
+      </AppText>
+      {IconRight ? <IconRight size={lg ? 22 : 20} color={c.fg} strokeWidth={2.5} /> : null}
+    </Chunky>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radius.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

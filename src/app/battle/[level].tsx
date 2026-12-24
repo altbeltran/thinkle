@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Crown, Play, Wind } from 'lucide-react-native';
+import { Crown, Play, Shield, Wind } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { GAME_BODIES } from '@/components/game/bodies';
+import { ComboGlow } from '@/components/game/ComboGlow';
 import { Countdown } from '@/components/game/Countdown';
 import { FeedbackToast, type FeedbackState } from '@/components/game/FeedbackToast';
 import { FloatAway, Hud, type HudPop } from '@/components/game/Hud';
 import type { AnswerExtra } from '@/components/game/types';
-import { Mascot } from '@/components/Mascot';
+import { Mo } from '@/components/Mo';
+import { PlusGate } from '@/components/plus/PlusGate';
 import { Monster } from '@/components/story/Monster';
 import { StoryScene } from '@/components/story/StoryScene';
 import { AppText } from '@/components/ui/AppText';
@@ -31,10 +33,13 @@ import {
 import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useGameClock } from '@/hooks/useGameClock';
 import { answerFeedback, haptic, playSound, preloadGameSounds } from '@/lib/feedback';
+import { canEnterLand } from '@/plus/access';
 import { noOutcome } from '@/progression/profile';
 import { ATTACK_EVERY_MS, ATTACK_MIN_LEFT_MS, attackMs, winBackMs } from '@/story/attacks';
-import { getChapter, getLevel, getMonster, type Chapter, type MonsterDef, type StoryLevel } from '@/story/chapters';
+import { getMonster, type MonsterDef } from '@/monsters/catalog';
+import { getChapter, getLevel, type Chapter, type StoryLevel } from '@/story/chapters';
 import { hitFor, isUnlocked, phaseIndex, storyOutcome } from '@/story/rules';
+import { useAccess } from '@/store/entitlements';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
 import { useSettings } from '@/store/settings';
@@ -53,12 +58,15 @@ export default function BattleScreen() {
   const level = getLevel(params.level ?? '');
   const chapter = level ? getChapter(level.chapterId) : undefined;
   const stars = useStory((s) => s.stars);
+  const access = useAccess();
   const [phase, setPhase] = useState<Phase>(params.autostart === '1' ? 'countdown' : 'brief');
+
+  if (level && chapter && !canEnterLand(access, chapter.id)) return <PlusGate what={chapter.land} backTo="/story" />;
 
   if (!level || !chapter || !isUnlocked(level.id, stars)) {
     return (
       <Screen contentStyle={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-        <Mascot mood="curious" />
+        <Mo mood="curious" size={140} />
         <AppText variant="heading" center>
           {level ? 'This level is still locked.' : "Hmm, Mo can't find that level."}
         </AppText>
@@ -204,7 +212,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
   });
 
   useEffect(() => {
-    preloadGameSounds();
+    preloadGameSounds(level.games);
     clock.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -282,7 +290,11 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
       if (after >= level.hp) {
         pause();
         setEnding(true);
-        setFeedback({ id, tone: 'level', text: `${monster.name} is free!` });
+        setFeedback({
+          id,
+          tone: 'level',
+          text: level.runsAway ? `${monster.name} got away!` : `${monster.name} is free!`,
+        });
         playSound('levelUp');
         haptic('celebrate');
         return;
@@ -333,7 +345,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen background={palette[chapter.hue].soft} decorated={false} tight={short}>
+      <Screen background={palette[chapter.hue].soft} decorated={false} tight={short} contentStyle={styles.fill}>
         <Hud
           hue={chapter.hue}
           remainingMs={clock.remaining}
@@ -358,7 +370,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
           gameName={game.name}
           hue={chapter.hue}
         />
-        <FeedbackToast feedback={feedback} />
+        <FeedbackToast feedback={feedback} mo />
         <Body
           key={gameId}
           difficulty={level.difficulty}
@@ -366,9 +378,12 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
           correctSoFar={session.correct}
           colorHelper={colorHelper}
           hue={game.hue}
+          puzzle={level.puzzle}
           onAnswer={onAnswer}
         />
       </Screen>
+
+      <ComboGlow multiplier={comboMultiplier(session.streak)} />
 
       {paused && !leaving ? (
         <View style={styles.overlay} accessibilityViewIsModal>
@@ -397,7 +412,7 @@ function BattleRound({ level, chapter }: { level: StoryLevel; chapter: Chapter }
           setLeaving(false);
           backToMap();
         }}>
-        <Mascot mood="encouraging" size={96} animated={false} />
+        <Mo mood="encouraging" size={96} animated={false} />
       </Dialog>
     </View>
   );
@@ -427,11 +442,13 @@ function BattleStrip({
   gameName: string;
   hue: Chapter['hue'];
 }) {
+  const BossIcon = level.boss === 'final' ? Crown : Shield;
   const left = Math.max(0, level.hp - damage);
   const phases = level.games.length;
   const phase = phaseIndex(level, damage);
   const attackIn = attackInMs === null ? null : Math.ceil(attackInMs / 1000);
   const attackSoon = attackIn !== null && attackIn <= 3;
+  const narrow = useWindowDimensions().width < 350;
   return (
     <View style={[styles.strip, { borderColor: palette[hue].base }]}>
       <View>
@@ -440,7 +457,7 @@ function BattleStrip({
       </View>
       <View style={{ flex: 1, gap: 4 }}>
         <View style={styles.stripTitle}>
-          {level.boss ? <Crown size={16} color={palette[hue].deep} /> : null}
+          {level.boss ? <BossIcon size={16} color={palette[hue].deep} strokeWidth={2.6} /> : null}
           <AppText variant="label" numberOfLines={1} style={{ flex: 1, fontFamily: fonts.black }}>
             {monster.name}
           </AppText>
@@ -473,7 +490,7 @@ function BattleStrip({
                 variant="caption"
                 color={attackSoon ? '#FFFFFF' : palette.coral.deep}
                 style={{ fontFamily: fonts.black }}>
-                {`Attack in ${attackIn}`}
+                {narrow ? `${attackIn}s` : `Attack in ${attackIn}`}
               </AppText>
             </View>
           ) : null}
@@ -484,6 +501,7 @@ function BattleStrip({
 }
 
 const styles = StyleSheet.create({
+  fill: { flexGrow: 1 },
   strip: {
     flexDirection: 'row',
     alignItems: 'center',

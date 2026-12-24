@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, ZoomIn } from 'react-native-reanimated';
 
 import { AchievementMedal } from '@/components/AchievementBadge';
-import { Mascot, MO_MATCH_MONSTER } from '@/components/Mascot';
+import { MATCH_MONSTER, Student } from '@/components/Student';
 import { Monster } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -13,15 +13,18 @@ import { Card } from '@/components/ui/Card';
 import { Confetti } from '@/components/ui/Confetti';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
+import { Earned } from '@/components/world/Earned';
 import { DUEL_MAX_POWER, getRival } from '@/duel/rules';
 import { getGame } from '@/games/registry';
 import { useReduceMotion } from '@/hooks/useMotion';
 import { haptic, playSound } from '@/lib/feedback';
 import { goHome } from '@/lib/navigation';
 import { levelFromXp } from '@/progression/levels';
+import { canMeetRival } from '@/plus/access';
+import { useAccess } from '@/store/entitlements';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
-import { getMonster } from '@/story/chapters';
+import { getMonster } from '@/monsters/catalog';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
 
 function openDuel(rivalId: string, game: string, autostart: boolean) {
@@ -32,6 +35,7 @@ function openDuel(rivalId: string, game: string, autostart: boolean) {
 }
 
 export default function DuelResult() {
+  const access = useAccess();
   const duel = useLastSession((s) => s.duel);
   const result = useLastSession((s) => s.result);
   const outcome = useLastSession((s) => s.outcome);
@@ -55,7 +59,8 @@ export default function DuelResult() {
   const rival = getRival(duel.rivalId)!;
   const monster = getMonster(rival.monsterId);
   const game = getGame(duel.game)!;
-  const unlocked = duel.unlockedRivalId ? getRival(duel.unlockedRivalId) : null;
+  const opened = duel.unlockedRivalId;
+  const unlocked = opened && canMeetRival(access, opened) ? getRival(opened) : null;
   const level = levelFromXp(xp);
   const enter = (delay: number) => (reduceMotion ? undefined : FadeInUp.delay(delay).duration(400));
 
@@ -86,7 +91,7 @@ export default function DuelResult() {
             </View>
           ) : null}
           <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(12)} style={styles.faceoff}>
-            <Mascot mood={won ? 'excited' : 'encouraging'} size={Math.round(110 * MO_MATCH_MONSTER)} />
+            <Student mood={won ? 'excited' : 'encouraging'} size={Math.round(110 * MATCH_MONSTER)} />
             <Monster monster={monster} mood={won ? 'hit' : 'freed'} size={110} friendly />
           </Animated.View>
           <AppText variant="title" center accessibilityLiveRegion="polite">
@@ -144,6 +149,7 @@ export default function DuelResult() {
               </AppText>
             </View>
             <ProgressBar value={level.progress} label={`Level ${level.level} progress`} />
+            <Earned outcome={outcome} />
             {outcome.unlocked.map((a) => (
               <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <AchievementMedal def={a} unlocked size={44} />

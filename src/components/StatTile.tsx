@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { colors, fonts, type Hue } from '@/theme/tokens';
 import { Card } from './ui/Card';
@@ -13,35 +13,56 @@ function parseCount(value: string): { n: number; rest: string } | null {
   return m ? { n: Number(m[1]), rest: m[2] ?? '' } : null;
 }
 
-export function StatTile({ icon, hue, value, label }: { icon: LucideIcon; hue: Hue; value: string; label: string }) {
+export interface StatTileProps {
+  icon: LucideIcon;
+  hue: Hue;
+  value: string;
+  label: string;
+  /** Small and centered, to fit four in a row. */
+  compact?: boolean;
+}
+
+export function StatTile({ icon, hue, value, label, compact }: StatTileProps) {
   const count = parseCount(value);
+  const narrow = useWindowDimensions().width < 350;
+  // Long ones, like 132/150, are a little smaller so they fit three in a row.
+  const text = [{ fontFamily: fonts.black }, value.length > 5 && (narrow ? styles.longest : styles.long)];
   return (
     <Card
       hue={hue}
       tone="tint"
       elevated={false}
-      style={{ flex: 1, padding: 14, gap: 8 }}
+      style={
+        compact
+          ? { flexGrow: 1, flexBasis: '21%', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 }
+          : { flex: 1, padding: narrow ? 10 : 14, gap: 8 }
+      }
       accessible
       accessibilityLabel={`${label}: ${value}`}>
-      <IconBubble icon={icon} hue={hue} size={36} filled />
-      <View>
+      <IconBubble icon={icon} hue={hue} size={compact ? 28 : 36} filled />
+      <View style={compact && { alignItems: 'center' }}>
         {count ? (
-          <CountUp
-            variant="heading"
-            style={{ fontFamily: fonts.black }}
-            numberOfLines={1}
-            value={count.n}
-            suffix={count.rest}
-          />
+          <CountUp variant="heading" style={text} numberOfLines={1} value={count.n} suffix={count.rest} />
         ) : (
-          <AppText variant="heading" style={{ fontFamily: fonts.black }} numberOfLines={1} adjustsFontSizeToFit>
+          <AppText variant="heading" style={text} numberOfLines={1} adjustsFontSizeToFit>
             {value}
           </AppText>
         )}
-        <AppText variant="caption" color={colors.textMuted} numberOfLines={2}>
+        <AppText
+          variant="caption"
+          center={compact}
+          color={colors.textMuted}
+          numberOfLines={2}
+          style={(compact || narrow) && styles.small}>
           {label}
         </AppText>
       </View>
     </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  small: { fontSize: 12, lineHeight: 15 },
+  long: { fontSize: 17 },
+  longest: { fontSize: 15 },
+});

@@ -1,7 +1,7 @@
 import { getColor } from '@/games/colors';
-import { generateColorMatchRound } from '@/games/logic/colorMatch';
-import { generateColorMathRound } from '@/games/logic/colorMath';
-import { generateMathRushRound } from '@/games/logic/math';
+import { generateColorMatchRound, type ColorMatchPrompt } from '@/games/logic/colorMatch';
+import { generateColorMathRound, type ColorMathPrompt } from '@/games/logic/colorMath';
+import { GAP, generateMathRushRound } from '@/games/logic/math';
 import { MEMORY_MAX_LENGTH, MEMORY_START_LENGTH, chunkDigits, generateSequence } from '@/games/logic/numberMemory';
 import { generatePatternRound } from '@/games/logic/patternLogic';
 import { generateStroopRound } from '@/games/logic/stroop';
@@ -53,18 +53,78 @@ function misremember(sequence: string, rng: Rng): string {
   return `${sequence.slice(0, i)}${d}${sequence.slice(i + 1)}`;
 }
 
+function hueQuestion(round: ChoiceRound<ColorMatchPrompt>, rng: Rng): RivalQuestion {
+  const { variant, colorKey, others } = round.prompt;
+  const chip = (key: string): DeskToken => ({ text: colorName(key), chipKey: key });
+  if (variant === 'all') {
+    const name = colorName(colorKey!);
+    return {
+      prompt: [{ text: 'Pop every' }, chip(colorKey!)],
+      right: { text: 'Popped them all' },
+      wrong: { text: 'Popped another color' },
+      spoken: `Pop every ${name.toLowerCase()} bubble.`,
+    };
+  }
+  const answers = { right: chip(round.correctId), wrong: chip(slip(round, rng).id) };
+  if (variant === 'mix') {
+    const [a, b] = others!;
+    return {
+      prompt: [
+        { text: '+', chipKey: a },
+        { text: '= ?', chipKey: b },
+      ],
+      ...answers,
+      spoken: `What do ${colorName(a).toLowerCase()} and ${colorName(b).toLowerCase()} make?`,
+    };
+  }
+  if (variant === 'avoid') {
+    return {
+      prompt: [{ text: 'Not' }, ...others!.map((key) => ({ text: '', chipKey: key }))],
+      ...answers,
+      spoken: `Find the color that is not ${others!.map((key) => colorName(key).toLowerCase()).join(', ')}.`,
+    };
+  }
+  const name = colorName(round.correctId);
+  return {
+    prompt: [variant === 'name' ? { text: `Find ${name}` } : { text: 'Which color?', chipKey: round.correctId }],
+    ...answers,
+    spoken: variant === 'name' ? `Find ${name.toLowerCase()}.` : `Which color is this? ${name}.`,
+  };
+}
+
+function rainbowQuestion(round: ChoiceRound<ColorMathPrompt>, rng: Rng): RivalQuestion {
+  const { variant, equations, targetColorKey, row, paints, goal, drops } = round.prompt;
+  const wrong = slip(round, rng);
+  if (variant === 'jar') {
+    return {
+      prompt: [{ text: `Fill to ${goal} with ${drops}` }],
+      right: { text: `${goal}. Full!` },
+      wrong: { text: 'Not quite full' },
+      spoken: `Fill the jar to ${goal} with ${drops} drops.`,
+    };
+  }
+  const answers = { right: { text: round.correctId }, wrong: { text: wrong.label } };
+  if (variant === 'code') {
+    const worth = (key: string) => paints!.find((p) => p.colorKey === key)!.value;
+    return {
+      prompt: row!.map((key, i) => ({ text: i === row!.length - 1 ? '= ?' : '+', chipKey: key })),
+      ...answers,
+      spoken: `${row!.map((key) => `${colorName(key)} ${worth(key)}`).join(' plus ')}.`,
+    };
+  }
+  const target = equations!.find((e) => e.colorKey === targetColorKey)!;
+  return {
+    prompt: [{ text: `${target.text} = ?`, chipKey: target.colorKey }],
+    ...answers,
+    spoken: `The ${colorName(target.colorKey)} sum: ${target.spoken}.`,
+  };
+}
+
 export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar: number, rng: Rng): RivalQuestion {
   switch (game) {
     case 'color-match': {
       const round = generateColorMatchRound(difficulty, rng, undefined, correctSoFar);
-      const name = colorName(round.correctId);
-      const wrong = slip(round, rng).id;
-      return {
-        prompt: [{ text: 'Which color?', chipKey: round.correctId }],
-        right: { text: name, chipKey: round.correctId },
-        wrong: { text: colorName(wrong), chipKey: wrong },
-        spoken: `Which color is this? ${name}.`,
-      };
+      return hueQuestion(round, rng);
     }
     case 'stroop': {
       const round = generateStroopRound(difficulty, rng, correctSoFar);
@@ -84,23 +144,18 @@ export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar
     }
     case 'math-rush': {
       const round = generateMathRushRound(difficulty, correctSoFar, rng);
-      const { text, spoken } = round.prompt.equation;
+      const { variant, line, spoken, target, tiles } = round.prompt;
+      const label = (id: string) => ({ text: round.options.find((o) => o.id === id)!.label });
       return {
-        prompt: [{ text: `${text} = ?` }],
-        right: { text: round.correctId },
-        wrong: { text: slip(round, rng).label },
-        spoken: `${spoken} equals what?`,
+        prompt: [{ text: variant === 'make' ? `Make ${target}: ${tiles!.join(' ')}` : line.replace(GAP, '?') }],
+        right: label(round.correctId),
+        wrong: label(slip(round, rng).id),
+        spoken,
       };
     }
     case 'color-math': {
       const round = generateColorMathRound(difficulty, correctSoFar, rng);
-      const target = round.prompt.equations.find((e) => e.colorKey === round.prompt.targetColorKey)!;
-      return {
-        prompt: [{ text: `${target.text} = ?`, chipKey: target.colorKey }],
-        right: { text: round.correctId },
-        wrong: { text: slip(round, rng).label },
-        spoken: `The ${colorName(target.colorKey)} sum: ${target.spoken}.`,
-      };
+      return rainbowQuestion(round, rng);
     }
     case 'number-memory': {
       const length = Math.min(MEMORY_START_LENGTH[difficulty] + Math.floor(correctSoFar / 2), MEMORY_MAX_LENGTH);
@@ -114,20 +169,31 @@ export function rivalQuestion(game: GameId, difficulty: Difficulty, correctSoFar
     }
     case 'pattern-logic': {
       const round = generatePatternRound(difficulty, correctSoFar, rng);
-      const row = round.prompt.items.map((v) => (v === null ? '?' : String(v))).join(', ');
+      const { variant, items } = round.prompt;
+      const label = (id: string): DeskToken => {
+        const o = round.options.find((x) => x.id === id)!;
+        return { text: o.label, chipKey: o.colorKey };
+      };
+      const answers = { right: label(round.correctId), wrong: label(slip(round, rng).id) };
+      if (variant === 'shape') {
+        // The last few shapes are enough to follow along.
+        const row = items.slice(-4).map((v) => (v === null ? { text: '?' } : { text: '', chipKey: String(v) }));
+        return { prompt: row, ...answers, spoken: 'Which shape is missing on the path?' };
+      }
+      const row = items.map((v) => (v === null ? '?' : String(v))).join(', ');
       return {
-        prompt: [{ text: row }],
-        right: { text: round.correctId },
-        wrong: { text: slip(round, rng).label },
-        spoken: `Pattern ${row.replace('?', 'blank')}.`,
+        prompt: [{ text: variant === 'odd' ? `Odd one: ${row}` : row }],
+        ...answers,
+        spoken: variant === 'odd' ? `One number is wrong: ${row}.` : `Pattern ${row.replace('?', 'blank')}.`,
       };
     }
     case 'reaction-rush': {
       const stars = randInt(rng, difficulty === 'easy' ? 3 : 4, difficulty === 'hard' ? 7 : 5);
       return {
-        prompt: [{ text: `Remember ${stars} stars` }],
-        right: { text: `Found all ${stars}` },
-        wrong: { text: rng() < 0.5 ? 'Missed one' : 'Tapped a cloud' },
+        // Short, to stand side by side on small phones.
+        prompt: [{ text: `Find ${stars} stars` }],
+        right: { text: `All ${stars}` },
+        wrong: { text: rng() < 0.5 ? 'Missed 1' : 'A cloud' },
         spoken: `Remember ${stars} stars.`,
       };
     }

@@ -47,3 +47,11 @@ example
 
 # Promo video renders (large files)
 marketing/*.mp4
+
+# Frames of the opening film (tools/village-art/film)
+/.film
+
+# The owner's price plans and income scenarios: this repository is public
+/docs/monetization/
+/docs/simulations/
+/docs/TOKENOMICS.md

@@ -16,9 +16,9 @@ export interface AbilitySlot {
 }
 
 const LOOK: Record<ActiveAbility, { icon: LucideIcon; hue: Hue; name: string; hint: string }> = {
-  boost: { icon: AlarmClockPlus, hue: 'mint', name: 'Time Boost', hint: 'Adds 5 seconds' },
+  boost: { icon: AlarmClockPlus, hue: 'mint', name: 'Time Boost', hint: 'Adds a few seconds' },
   freeze: { icon: Snowflake, hue: 'sky', name: 'Freeze', hint: 'Stops the clock for a few seconds' },
-  calm: { icon: Turtle, hue: 'grape', name: 'Calm Clock', hint: 'Slows the clock to normal speed for 10 seconds' },
+  calm: { icon: Turtle, hue: 'grape', name: 'Calm Clock', hint: 'Slows the clock to normal speed for a while' },
 };
 
 /**

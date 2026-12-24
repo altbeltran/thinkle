@@ -5,12 +5,15 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { AbilityBar, type AbilitySlot, type ActiveAbility } from '@/components/game/AbilityBar';
 import { GAME_BODIES } from '@/components/game/bodies';
+import { ComboGlow } from '@/components/game/ComboGlow';
 import { Countdown } from '@/components/game/Countdown';
-import { FeedbackToast, type FeedbackState } from '@/components/game/FeedbackToast';
+import type { FeedbackState } from '@/components/game/FeedbackToast';
 import { GameIntro } from '@/components/game/GameIntro';
+import { GoldenFrame } from '@/components/game/GoldenFrame';
 import { Hud, type HudPop } from '@/components/game/Hud';
+import { RunTrail } from '@/components/game/RunTrail';
 import type { AnswerExtra } from '@/components/game/types';
-import { Mascot } from '@/components/Mascot';
+import { Mo } from '@/components/Mo';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -24,6 +27,7 @@ import {
   feedbackFor,
   finalizeSession,
   initialSession,
+  isGolden,
   speedBonus,
   type SessionState,
 } from '@/games/scoring';
@@ -35,10 +39,14 @@ import { goHome } from '@/lib/navigation';
 import { abilitiesForLevel, hasActiveAbilities } from '@/progression/abilities';
 import { levelFromXp } from '@/progression/levels';
 import { noOutcome } from '@/progression/profile';
+import { useGuide } from '@/store/guide';
 import { useProgress } from '@/store/progress';
 import { useLastSession } from '@/store/session';
 import { useSettings } from '@/store/settings';
+import { useWorkoutRun } from '@/store/workouts';
+import { useWorld } from '@/store/world';
 import { colors, palette, spacing } from '@/theme/tokens';
+import { withResearch } from '@/world/lab';
 
 // Every game plays Rush (the refilling clock). Old 30s/60s and Practice links fall back to Rush.
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -46,7 +54,13 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 type Phase = 'intro' | 'countdown' | 'playing';
 
 export default function GameScreen() {
-  const params = useLocalSearchParams<{ id: string; mode?: string; difficulty?: string; autostart?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    mode?: string;
+    difficulty?: string;
+    autostart?: string;
+    workout?: string;
+  }>();
   const defaultDifficulty = useSettings((s) => s.defaultDifficulty);
   const game = getGame(params.id ?? '');
 
@@ -56,10 +70,16 @@ export default function GameScreen() {
   );
   const [phase, setPhase] = useState<Phase>(params.autostart === '1' ? 'countdown' : 'intro');
 
+  // Starting any other game ends a "My workout" that was left part-way.
+  const inWorkout = params.workout === '1';
+  useEffect(() => {
+    if (!inWorkout) useWorkoutRun.getState().stop();
+  }, [inWorkout]);
+
   if (!game) {
     return (
       <Screen contentStyle={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-        <Mascot mood="curious" />
+        <Mo mood="curious" size={140} />
         <AppText variant="heading" center>
           {"Hmm, Mo can't find that game."}
         </AppText>
@@ -93,13 +113,18 @@ export default function GameScreen() {
 
 function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: GameMode; difficulty: Difficulty }) {
   const rush = mode === 'rush';
-  // Level-reward abilities, fixed for the whole round (levels only change once it's saved).
-  const [kit] = useState(() => abilitiesForLevel(levelFromXp(useProgress.getState().xp).level));
+  // Level-reward abilities with the Lab's research, fixed for the whole round (levels only change once it's saved).
+  const [kit] = useState(() =>
+    withResearch(abilitiesForLevel(levelFromXp(useProgress.getState().xp).level), useWorld.getState().research),
+  );
   const baseDuration = MODE_DURATION_MS[mode];
   const durationMs = rush && baseDuration !== null ? baseDuration + kit.headStartMs : baseDuration;
   const colorHelper = useSettings((s) => s.colorHelper);
   const recordSession = useProgress((s) => s.recordSession);
   const setLast = useLastSession((s) => s.setLast);
+
+  // The score to beat stays put for the whole round.
+  const [best] = useState(() => useProgress.getState().stats[game.id]?.bestScore.rush ?? 0);
 
   const [session, setSession] = useState<SessionState>(initialSession);
   const sessionRef = useRef(session);
@@ -109,6 +134,11 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const finished = useRef(false);
+  // A new player's very first round: the clock waits for the first answer, so there is time to look around.
+  const [waiting, setWaiting] = useState(
+    () => useGuide.getState().step === 'play' && useProgress.getState().totalGames === 0,
+  );
+  const waitingRef = useRef(waiting);
   const lastTickSecond = useRef<number | null>(null);
 
   // Abilities: uses spent this round, and which timed effects are running.
@@ -156,8 +186,8 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
 
   // Start the clock once the play area is on screen.
   useEffect(() => {
-    preloadGameSounds();
-    clock.start();
+    preloadGameSounds([game.id]);
+    if (!waitingRef.current) clock.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -186,13 +216,19 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
     return () => sub.remove();
   }, [openLeave]);
 
-  const { addTime, setRate } = clock;
+  const { addTime, setRate, start } = clock;
   const onAnswer = useCallback(
     (correct: boolean, extra?: AnswerExtra) => {
       if (finished.current) return;
+      if (waitingRef.current) {
+        waitingRef.current = false;
+        setWaiting(false);
+        start();
+      }
       const prev = sessionRef.current;
       const quick = correct ? speedBonus(extra?.answerMs) : 0;
-      let next = applyAnswer(prev, { correct, difficulty, ...extra, bonus: (extra?.bonus ?? 0) + quick });
+      const golden = isGolden(prev.attempts);
+      let next = applyAnswer(prev, { correct, difficulty, ...extra, bonus: (extra?.bonus ?? 0) + quick, golden });
       // Streak Shield: a miss keeps a streak of 2+ alive while shields last.
       const shielded = rush && !correct && prev.streak >= 2 && usedRef.current.shield < kit.shieldCharges;
       if (shielded) {
@@ -205,6 +241,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       if (rush && correct) {
         const refill = rushRefillMs(game.id, {
           sequenceLength: extra?.sequenceLength,
+          taps: extra?.taps,
           correctSoFar: prev.correct,
           difficulty,
           floor: kit.refillFloor,
@@ -230,7 +267,10 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       const id = next.attempts;
       let special: 'combo' | 'levelUp' | 'timeBonus' | null = null;
       if (shielded) {
-        setFeedback({ id, tone: 'power', text: 'Shield saved your streak!' });
+        setFeedback({ id, tone: 'power', text: 'Streak saved!' });
+      } else if (best > 0 && prev.score < best && next.score >= best) {
+        special = 'levelUp';
+        setFeedback({ id, tone: 'level', text: 'New best score!' });
       } else if (events.comboUp) {
         special = 'combo';
         setFeedback({ id, tone: 'combo', text: `Combo ×${events.comboUp}!` });
@@ -239,12 +279,15 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
         setFeedback({
           id,
           tone: 'level',
-          text: rush ? `Level ${events.stageUp} — faster clock!` : `Level ${events.stageUp} — trickier!`,
+          text: rush ? `Level ${events.stageUp} — faster!` : `Level ${events.stageUp} — trickier!`,
         });
       } else if (speedUp) {
         // Past level 5, Rush keeps speeding up — say so.
         special = 'levelUp';
-        setFeedback({ id, tone: 'level', text: `Faster! Clock ${formatRate(newRate)}` });
+        setFeedback({ id, tone: 'level', text: `Faster! ${formatRate(newRate)}` });
+      } else if (golden && correct) {
+        special = 'timeBonus';
+        setFeedback({ id, tone: 'golden', text: `Golden! +${events.gained}` });
       } else if (events.timeBonusMs) {
         special = 'timeBonus';
         setFeedback({ id, tone: 'time', text: `+${events.timeBonusMs / 1000} seconds!` });
@@ -259,7 +302,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
         haptic('celebrate');
       }
     },
-    [difficulty, mode, rush, game.id, addTime, setRate, kit],
+    [difficulty, mode, rush, game.id, addTime, setRate, start, kit, best],
   );
 
   // Clear the feedback word after a moment.
@@ -275,7 +318,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
   const resume = () => {
     setLeaving(false);
     setPaused(false);
-    clock.start();
+    if (!waitingRef.current) clock.start();
     // Opening a menu ends a Freeze early, so the clock never stays stopped by mistake.
     setFreezing(false);
   };
@@ -297,7 +340,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
     } else if (id === 'freeze') {
       clock.pause();
       setFreezing(true);
-      setFeedback({ id: fid, tone: 'power', text: `Freeze! Clock stopped for ${kit.freezeMs / 1000}s` });
+      setFeedback({ id: fid, tone: 'power', text: `Frozen for ${kit.freezeMs / 1000}s!` });
       abilityTimers.current.push(
         setTimeout(() => {
           setFreezing(false);
@@ -308,7 +351,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
       calmingRef.current = true;
       setCalming(true);
       setRate(1);
-      setFeedback({ id: fid, tone: 'power', text: `Calm Clock! Normal speed for ${kit.calmMs / 1000}s` });
+      setFeedback({ id: fid, tone: 'power', text: `Calm for ${kit.calmMs / 1000}s!` });
       abilityTimers.current.push(
         setTimeout(() => {
           calmingRef.current = false;
@@ -332,7 +375,7 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen background={palette[game.hue].soft} decorated={false} tight={short}>
+      <Screen background={palette[game.hue].soft} decorated={false} tight={short} contentStyle={styles.fill}>
         <Hud
           hue={game.hue}
           remainingMs={clock.remaining}
@@ -348,20 +391,32 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
           timePop={timePop}
           onClose={openLeave}
         />
-        <FeedbackToast feedback={feedback} />
-        <Body
-          difficulty={difficulty}
-          paused={frozen}
-          correctSoFar={session.correct}
-          colorHelper={colorHelper}
+        <RunTrail
+          score={session.score}
+          best={best}
+          right={session.correct}
           hue={game.hue}
-          onAnswer={onAnswer}
+          says={feedback}
+          tip={waiting ? 'No rush! The clock waits for your first answer.' : undefined}
+          short={short}
         />
+        <GoldenFrame on={isGolden(session.attempts)}>
+          <Body
+            difficulty={difficulty}
+            paused={frozen}
+            correctSoFar={session.correct}
+            colorHelper={colorHelper}
+            hue={game.hue}
+            onAnswer={onAnswer}
+          />
+        </GoldenFrame>
       </Screen>
+
+      <ComboGlow multiplier={comboMultiplier(session.streak)} />
 
       {paused && !leaving ? (
         <View style={styles.pauseOverlay} accessibilityViewIsModal>
-          <Mascot mood="curious" size={130} />
+          <Mo mood="curious" size={130} />
           <AppText variant="title" center>
             Paused
           </AppText>
@@ -386,13 +441,14 @@ function PlayRound({ game, mode, difficulty }: { game: GameDefinition; mode: Gam
           setLeaving(false);
           goHome();
         }}>
-        <Mascot mood="encouraging" size={96} animated={false} />
+        <Mo mood="encouraging" size={96} animated={false} />
       </Dialog>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flexGrow: 1 },
   pauseOverlay: {
     ...StyleSheet.absoluteFill,
     padding: spacing.xl,

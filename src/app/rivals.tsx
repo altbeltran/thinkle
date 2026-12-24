@@ -1,228 +1,275 @@
 import { router } from 'expo-router';
-import { ArrowLeft, Dices, Lock, Swords } from 'lucide-react-native';
+import { Dices, Lock, Sparkles, Swords } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { OnlineButtons } from '@/components/friend/OnlineButtons';
 import { GameArt } from '@/components/game/GameArt';
+import { GameChip } from '@/components/game/GameChip';
+import { MATCH_MONSTER, Student } from '@/components/Student';
 import { Monster } from '@/components/story/Monster';
 import { AppText } from '@/components/ui/AppText';
-import { Bouncy } from '@/components/ui/Bouncy';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
+import { Chunky } from '@/components/ui/Chunky';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { Screen } from '@/components/ui/Screen';
-import { RIVALS, isRivalUnlocked, type Rival } from '@/duel/rules';
-import { GAMES } from '@/games/registry';
+import { SlideIn } from '@/components/ui/SlideIn';
+import { RIVALS, isRivalUnlocked, rivalSkill, type Rival } from '@/duel/rules';
+import { GAMES, randomGameId } from '@/games/registry';
 import type { GameId } from '@/games/types';
-import { haptic } from '@/lib/feedback';
-import { goHome } from '@/lib/navigation';
+import { canMeetRival, toughestRival } from '@/plus/access';
 import { useDuel } from '@/store/duel';
-import { getMonster } from '@/story/chapters';
+import { useAccess } from '@/store/entitlements';
+import { getMonster } from '@/monsters/catalog';
 import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
 
 type Pick = GameId | 'random';
-
-function randomGameId(): GameId {
-  return GAMES[Math.floor(Math.random() * GAMES.length)].id;
-}
+type State = 'open' | 'locked' | 'plus';
 
 const LEVEL_LABEL = { easy: 'Easy puzzles', medium: 'Medium puzzles', hard: 'Hard puzzles' } as const;
 
+/** Choose your rival: one big face-off, everyone else along the bottom. */
 export default function DuelLobby() {
   const [pick, setPick] = useState<Pick>('random');
   const wins = useDuel((s) => s.wins);
   const losses = useDuel((s) => s.losses);
+  const access = useAccess();
+  const [rivalId, setRivalId] = useState(() => toughestRival(access, wins).id);
 
-  const start = (rival: Rival) => {
-    haptic('tap');
+  const stateOf = (r: Rival): State =>
+    !canMeetRival(access, r.id) ? 'plus' : isRivalUnlocked(r.id, wins) ? 'open' : 'locked';
+  const index = RIVALS.findIndex((r) => r.id === rivalId);
+  const rival = RIVALS[index];
+  const state = stateOf(rival);
+  const w = wins[rival.id] ?? 0;
+  const l = losses[rival.id] ?? 0;
+
+  // Smaller fighters on short phones, so the row of rivals still shows above the button.
+  const { width, height } = useWindowDimensions();
+  const art = height < 700 ? 76 : 104;
+
+  const start = () => {
     const game = pick === 'random' ? randomGameId() : pick;
-    router.push({ pathname: '/duel/[rival]', params: { rival: rival.id, game } });
+    router.push({ pathname: '/duel/[rival]', params: { rival: rival.id, game, autostart: '1' } });
   };
 
   return (
-    <Screen>
-      <View style={styles.top}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => (router.canGoBack() ? router.back() : goHome())}
-          hitSlop={6}
-          style={styles.round}>
-          <ArrowLeft size={24} color={colors.text} strokeWidth={2.6} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <AppText variant="caption" color={colors.textMuted} style={{ fontFamily: fonts.bold }}>
-            Brain duel
-          </AppText>
-          <AppText variant="title">Duel a rival</AppText>
+    <Screen
+      contentStyle={{ gap: height < 700 ? spacing.sm : spacing.md }}
+      footer={
+        state === 'open' ? (
+          <Button
+            label={`Duel ${rival.name}!`}
+            icon={Swords}
+            hue="coral"
+            onPress={start}
+            accessibilityHint="Starts after a short countdown"
+          />
+        ) : state === 'plus' ? (
+          <Button label="See what’s in Plus" icon={Sparkles} onPress={() => router.push('/plus')} />
+        ) : (
+          <Button label={`Beat ${RIVALS[index - 1].name} to unlock`} icon={Lock} disabled onPress={() => {}} />
+        )
+      }>
+      <PageHeader title="Pick a rival" />
+
+      <View style={styles.arena}>
+        <View style={styles.floor} />
+        <View style={styles.faceoff}>
+          <View style={styles.actor}>
+            <Student mood="excited" size={Math.round(art * MATCH_MONSTER)} onPress={() => {}} />
+          </View>
+          <View style={styles.vs}>
+            <AppText variant="heading" color={palette.coral.deep} style={{ fontFamily: fonts.black }}>
+              VS
+            </AppText>
+          </View>
+          <SlideIn key={rival.id} from="right" distance={70} style={styles.actor}>
+            <View style={state === 'locked' && { opacity: 0.5 }}>
+              <Monster monster={getMonster(rival.monsterId)} mood="freed" size={art} friendly />
+            </View>
+          </SlideIn>
+        </View>
+        <View style={styles.speech} accessible accessibilityLabel={`${rival.name} says: ${rival.hello}`}>
+          <AppText variant="label" center>{`“${rival.hello}”`}</AppText>
         </View>
       </View>
 
-      <Card hue="coral" tone="tint" style={{ gap: 6 }}>
-        <AppText variant="label" style={{ fontFamily: fonts.heavy }}>
-          How to win
+      <View style={styles.sheet}>
+        <View style={styles.nameRow}>
+          <AppText variant="heading" style={{ fontFamily: fonts.black }}>
+            {rival.name}
+          </AppText>
+          <View style={styles.tag}>
+            <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.black }}>
+              {rival.title}
+            </AppText>
+          </View>
+          <AppText variant="caption" color={colors.textMuted} style={styles.record}>
+            {w + l > 0 ? `You ${w} – ${l} ${rival.name}` : 'Not played yet'}
+          </AppText>
+        </View>
+        <Skill name="Speed" value={rivalSkill(rival).speed} />
+        <Skill name="Brains" value={rivalSkill(rival).brains} />
+        <AppText variant="caption" color={colors.textMuted}>
+          {`${LEVEL_LABEL[rival.difficulty]}. Answer right to empty their bar!`}
         </AppText>
-        <Rule n="1" text="You and your rival answer at the same time." />
-        <Rule n="2" text="Your right answers drain their power bar. Theirs fill it back up!" />
-        <Rule n="3" text="Empty their bar to win, or have more power when time runs out." />
-      </Card>
-
-      <View style={{ gap: spacing.sm }}>
-        <AppText variant="heading">Pick a game</AppText>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.games}
-          accessibilityRole="radiogroup">
-          <GameChip selected={pick === 'random'} label="Random" onPress={() => setPick('random')}>
-            <View style={[styles.dice, { backgroundColor: palette.lavender.soft }]}>
-              <Dices size={22} color={palette.lavender.deep} />
-            </View>
-          </GameChip>
-          {GAMES.map((g) => (
-            <GameChip key={g.id} selected={pick === g.id} label={g.name} onPress={() => setPick(g.id)}>
-              <GameArt id={g.id} size={36} />
-            </GameChip>
-          ))}
-        </ScrollView>
       </View>
 
-      <View style={{ gap: spacing.sm }}>
-        <AppText variant="heading">Rivals</AppText>
-        {RIVALS.map((rival, i) => {
-          const open = isRivalUnlocked(rival.id, wins);
-          const w = wins[rival.id] ?? 0;
-          const l = losses[rival.id] ?? 0;
+      <View style={styles.roster} accessibilityRole="radiogroup" accessibilityLabel="Rivals">
+        {RIVALS.map((r) => {
+          const selected = r.id === rivalId;
+          const s = stateOf(r);
           return (
-            <Card key={rival.id} style={[styles.rival, !open && { opacity: 0.7 }]}>
-              <Monster monster={getMonster(rival.monsterId)} mood="freed" size={72} animated={false} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={styles.nameRow}>
-                  <AppText variant="subheading" style={{ fontFamily: fonts.black }}>
-                    {rival.name}
-                  </AppText>
-                  <View style={[styles.tag, { backgroundColor: palette.coral.soft }]}>
-                    <AppText variant="caption" color={palette.coral.deep} style={{ fontFamily: fonts.black }}>
-                      {rival.title}
-                    </AppText>
-                  </View>
-                </View>
-                <AppText variant="caption" color={colors.textMuted}>
-                  {`${LEVEL_LABEL[rival.difficulty]} · ${Math.round(rival.accuracy * 100)}% right`}
-                </AppText>
-                {open ? (
-                  <AppText variant="caption" style={{ fontFamily: fonts.bold }}>
-                    {w + l > 0
-                      ? `You: ${w} ${w === 1 ? 'win' : 'wins'} · ${l} ${l === 1 ? 'loss' : 'losses'}`
-                      : 'Not played yet'}
-                  </AppText>
-                ) : (
-                  <View style={styles.nameRow}>
-                    <Lock size={14} color={colors.textMuted} />
-                    <AppText variant="caption" color={colors.textMuted}>
-                      {`Beat ${RIVALS[i - 1].name} to unlock`}
-                    </AppText>
-                  </View>
-                )}
+            <Chunky
+              key={r.id}
+              color={selected ? palette.sunshine.base : colors.surface}
+              edge={selected ? undefined : colors.border}
+              outline={selected ? palette.sunshine.base : colors.border}
+              accessibilityRole="radio"
+              accessibilityLabel={`${r.name}, ${r.title}${s === 'plus' ? ', part of Plus' : s === 'locked' ? ', locked' : ''}`}
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => setRivalId(r.id)}
+              style={{ flex: 1 }}
+              faceStyle={styles.portrait}>
+              <View
+                style={s === 'locked' && { opacity: 0.4 }}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants">
+                <Monster monster={getMonster(r.monsterId)} mood="freed" size={52} animated={false} friendly />
               </View>
-              {open ? (
-                <Button
-                  label="Duel"
-                  icon={Swords}
-                  hue="coral"
-                  size="md"
-                  onPress={() => start(rival)}
-                  accessibilityHint={`Starts a duel against ${rival.name}`}
-                />
-              ) : null}
-            </Card>
+              <AppText
+                variant="caption"
+                center
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[{ fontFamily: fonts.black }, width < 350 && { fontSize: 10.8 }]}>
+                {r.title}
+              </AppText>
+              {s === 'open' ? null : (
+                <View style={styles.mark}>
+                  {s === 'plus' ? (
+                    <Sparkles size={14} color={palette.lavender.deep} strokeWidth={2.6} />
+                  ) : (
+                    <Lock size={14} color={colors.textMuted} strokeWidth={2.6} />
+                  )}
+                </View>
+              )}
+            </Chunky>
           );
         })}
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.games}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Game">
+        <GameChip selected={pick === 'random'} label="Random" onPress={() => setPick('random')}>
+          <View style={styles.dice}>
+            <Dices size={22} color={palette.lavender.deep} />
+          </View>
+        </GameChip>
+        {GAMES.map((g) => (
+          <GameChip key={g.id} selected={pick === g.id} label={g.name} onPress={() => setPick(g.id)}>
+            <GameArt id={g.id} size={36} />
+          </GameChip>
+        ))}
+      </ScrollView>
+
+      <OnlineButtons />
     </Screen>
   );
 }
 
-function Rule({ n, text }: { n: string; text: string }) {
+/** How good a rival is at something, out of five. */
+function Skill({ name, value }: { name: string; value: number }) {
   return (
-    <View style={styles.rule}>
-      <View style={styles.ruleNum}>
-        <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.black }}>
-          {n}
-        </AppText>
-      </View>
-      <AppText variant="label" style={{ flex: 1 }}>
-        {text}
+    <View style={styles.skill} accessible accessibilityLabel={`${name}: ${value} of 5`}>
+      <AppText variant="label" style={{ width: 60, fontFamily: fonts.heavy }}>
+        {name}
       </AppText>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <View key={n} style={[styles.pip, n <= value && styles.pipOn]} />
+      ))}
     </View>
   );
 }
 
-function GameChip({
-  selected,
-  label,
-  onPress,
-  children,
-}: {
-  selected: boolean;
-  label: string;
-  onPress: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Bouncy
-      scaleTo={0.92}
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[styles.gameChip, selected && { borderColor: palette.coral.deep, backgroundColor: palette.coral.soft }]}>
-      {children}
-      <AppText
-        variant="caption"
-        center
-        numberOfLines={1}
-        color={selected ? palette.coral.deep : colors.text}
-        style={{ fontFamily: selected ? fonts.black : fonts.bold }}>
-        {label}
-      </AppText>
-    </Bouncy>
-  );
-}
-
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  round: {
+  arena: {
+    backgroundColor: palette.coral.soft,
+    borderRadius: radius.xl,
+    borderWidth: 3,
+    borderColor: palette.coral.base,
+    padding: spacing.sm,
+    gap: spacing.sm,
+    overflow: 'hidden',
+  },
+  floor: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '46%',
+    backgroundColor: palette.coral.base + '55',
+  },
+  faceoff: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  actor: { flex: 1, alignItems: 'center' },
+  vs: {
     width: 48,
     height: 48,
     borderRadius: 24,
     backgroundColor: colors.surface,
+    borderWidth: 3,
+    borderColor: palette.coral.base,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rule: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  ruleNum: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  // Always room for two lines, so the page doesn't jump between rivals.
+  speech: {
+    minHeight: 54,
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  sheet: { gap: 6 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  tag: {
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
     backgroundColor: palette.coral.deep,
+  },
+  record: { flex: 1, textAlign: 'right', fontFamily: fonts.bold },
+  skill: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pip: { flex: 1, height: 12, borderRadius: 6, backgroundColor: colors.border },
+  pipOn: { backgroundColor: palette.coral.deep },
+  roster: { flexDirection: 'row', gap: spacing.xs },
+  portrait: { alignItems: 'center', paddingVertical: spacing.xs, paddingHorizontal: 2 },
+  mark: {
+    position: 'absolute',
+    top: -6,
+    right: -4,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
   games: { gap: spacing.xs, paddingRight: spacing.lg },
-  gameChip: {
-    width: 84,
+  dice: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: palette.lavender.soft,
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: 4,
-    borderRadius: radius.md,
-    borderWidth: 2.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    justifyContent: 'center',
   },
-  dice: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  rival: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  tag: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radius.pill },
 });

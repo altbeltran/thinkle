@@ -11,6 +11,7 @@ import {
   feedbackFor,
   finalizeSession,
   initialSession,
+  isGolden,
   pointsFor,
   rampTier,
   resultMessage,
@@ -155,5 +156,19 @@ describe('scoring', () => {
       expect(m.body).not.toMatch(/bad|poor|fail|wrong/i);
     }
     expect(resultMessage({ accuracy: 0, attempts: 0 }).title).toBe('Ready when you are!');
+  });
+});
+
+describe('golden questions', () => {
+  it('come at a fixed pace, never by luck', () => {
+    const golden = Array.from({ length: 24 }, (_, i) => i).filter(isGolden);
+    expect(golden).toEqual([6, 13, 20]);
+  });
+
+  it('count twice when right, and cost nothing when missed', () => {
+    const plain = applyAnswer(initialSession(), { correct: true, difficulty: 'easy', bonus: 4 });
+    const golden = applyAnswer(initialSession(), { correct: true, difficulty: 'easy', bonus: 4, golden: true });
+    expect(golden.score).toBe(plain.score * 2);
+    expect(applyAnswer(plain, { correct: false, difficulty: 'easy', golden: true }).score).toBe(plain.score);
   });
 });

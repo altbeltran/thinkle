@@ -1,152 +1,133 @@
 import { router } from 'expo-router';
-import { ArrowRight, Heart, ShieldCheck, Sparkles } from 'lucide-react-native';
+import { ArrowRight, Heart, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 
-import { GameArt } from '@/components/game/GameArt';
-import { Mascot, type MascotMood } from '@/components/Mascot';
+import { WakeMo } from '@/components/opening/WakeMo';
+import { ChooseStudent } from '@/components/student/ChooseStudent';
+import { Student } from '@/components/Student';
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
+import { Confetti } from '@/components/ui/Confetti';
 import { IconBubble } from '@/components/ui/IconBubble';
 import { Screen } from '@/components/ui/Screen';
-import { GAMES } from '@/games/registry';
 import { useReduceMotion } from '@/hooks/useMotion';
+import { haptic, playSound } from '@/lib/feedback';
+import { useGuide } from '@/store/guide';
 import { useSettings } from '@/store/settings';
-import { colors, fonts, palette, radius, spacing } from '@/theme/tokens';
+import { useWardrobe } from '@/store/wardrobe';
+import { useWorld } from '@/store/world';
+import { colors, fonts, palette, radius, spacing, type Hue } from '@/theme/tokens';
 
-interface Slide {
-  mood: MascotMood;
-  title: string;
-  body: string;
-}
+const STEPS = ['choose', 'wake', 'hello'] as const;
 
-const SLIDES: Slide[] = [
-  {
-    mood: 'excited',
-    title: "Hi, I'm Mo!",
-    body: "I'm your brain buddy. Together we'll play quick puzzle games with colors, numbers and patterns — just for fun.",
-  },
-  {
-    mood: 'curious',
-    title: '7 playful brain games',
-    body: 'Colors, focus, math, memory and logic. Every game explains itself before you start.',
-  },
-  {
-    mood: 'encouraging',
-    title: 'Grow at your own pace',
-    body: 'Earn XP, level up and collect badges. Missing a day is totally fine.',
-  },
+/** What Thinkle promises everyone, said once and kept in Settings. */
+const PROMISES: readonly { icon: LucideIcon; hue: Hue; text: string }[] = [
+  { icon: Sparkles, hue: 'sunshine', text: 'Mistakes are fine, and so are days off.' },
+  { icon: Heart, hue: 'coral', text: 'No ads, no subscriptions, no loot boxes.' },
+  { icon: ShieldCheck, hue: 'mint', text: 'No sign-up. Your progress stays on this device.' },
 ];
 
+/** The welcome, after the story: choose who you are, wake Mo, and off to the village, where the guide takes over. */
 export default function Onboarding() {
   const [index, setIndex] = useState(0);
-  const update = useSettings((s) => s.update);
   const reduceMotion = useReduceMotion();
-  const slide = SLIDES[index];
-  const last = index === SLIDES.length - 1;
+  const short = useWindowDimensions().height < 700;
+  const step = STEPS[index];
 
+  const choose = () => {
+    useWardrobe.getState().choose();
+    setIndex(1);
+  };
+  const awake = () => {
+    playSound('fanfare');
+    haptic('celebrate');
+    setIndex(2);
+  };
   const finish = () => {
-    update({ onboarded: true });
+    useGuide.getState().start(useWorld.getState().castle);
+    useSettings.getState().update({ onboarded: true });
     router.replace('/home');
   };
 
   return (
-    <Screen scroll contentStyle={{ flex: 1, justifyContent: 'space-between' }}>
-      <View style={styles.topBar}>
-        <View style={styles.dots} accessibilityLabel={`Step ${index + 1} of ${SLIDES.length}`} accessible>
-          {SLIDES.map((_, i) => (
-            <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
-          ))}
-        </View>
-        {!last ? (
-          <Pressable accessibilityRole="button" onPress={finish} hitSlop={12} style={styles.skip}>
-            <AppText variant="label" color={colors.textMuted}>
-              Skip
-            </AppText>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <Animated.View key={index} entering={reduceMotion ? undefined : FadeInRight.duration(350)} style={styles.body}>
-        <Mascot mood={slide.mood} size={180} />
-        <AppText variant="title" center>
-          {slide.title}
-        </AppText>
-        <AppText center color={colors.textMuted} style={{ maxWidth: 360 }}>
-          {slide.body}
-        </AppText>
-
-        {index === 1 ? (
-          <View style={styles.gameGrid}>
-            {GAMES.map((g) => (
-              <View key={g.id} style={styles.gameChip} accessible accessibilityLabel={g.name}>
-                <GameArt id={g.id} size={44} />
-                <AppText
-                  variant="caption"
-                  center
-                  numberOfLines={2}
-                  style={{ fontFamily: fonts.bold, fontSize: 12, lineHeight: 15 }}>
-                  {g.name}
-                </AppText>
-              </View>
+    <View style={{ flex: 1 }}>
+      <Screen
+        tight={short}
+        contentStyle={{ flexGrow: 1 }}
+        footer={
+          step === 'choose' ? (
+            <Button label="That’s me!" iconRight={ArrowRight} onPress={choose} fullWidth />
+          ) : step === 'hello' ? (
+            <Button label="Let’s go!" iconRight={ArrowRight} variant="sunny" onPress={finish} fullWidth />
+          ) : undefined
+        }>
+        <View style={styles.top}>
+          <View style={styles.dots} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`} accessible>
+            {STEPS.map((s, i) => (
+              <View key={s} style={[styles.dot, i === index && styles.dotNow]} />
             ))}
           </View>
-        ) : null}
+          {step === 'wake' ? (
+            <Pressable accessibilityRole="button" onPress={() => setIndex(2)} hitSlop={12} style={styles.skip}>
+              <AppText variant="label" color={colors.textMuted}>
+                Skip
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
 
-        {index === 2 ? (
-          <View style={{ gap: spacing.sm, alignSelf: 'stretch' }}>
-            <Promise icon={Sparkles} hue="sunshine" text="Friendly feedback — no scolding, ever." />
-            <Promise icon={Heart} hue="coral" text="No ads, no chat, no loot boxes." />
-            <Promise icon={ShieldCheck} hue="mint" text="No sign-up. Your progress stays on this device." />
-          </View>
-        ) : null}
-      </Animated.View>
-
-      <Button
-        label={last ? "Let's play!" : 'Next'}
-        iconRight={ArrowRight}
-        onPress={() => (last ? finish() : setIndex((i) => i + 1))}
-        fullWidth
-      />
-    </Screen>
-  );
-}
-
-function Promise({ icon, hue, text }: { icon: typeof Heart; hue: 'sunshine' | 'coral' | 'mint'; text: string }) {
-  return (
-    <View style={[styles.promise, { backgroundColor: palette[hue].soft }]}>
-      <IconBubble icon={icon} hue={hue} size={36} filled />
-      <AppText variant="label" style={{ flex: 1 }}>
-        {text}
-      </AppText>
+        <Animated.View
+          key={step}
+          needsOffscreenAlphaCompositing
+          entering={reduceMotion ? undefined : FadeInRight.duration(350)}
+          style={styles.body}>
+          {step === 'choose' ? <ChooseStudent alone /> : null}
+          {step === 'wake' ? <WakeMo onAwake={awake} /> : null}
+          {step === 'hello' ? (
+            <>
+              <Student mood="excited" size={short ? 104 : 190} cheerKey={1} />
+              <View style={{ gap: 6 }}>
+                <AppText variant="title" center accessibilityLiveRegion="polite">
+                  Mo is awake!
+                </AppText>
+                <AppText variant={short ? 'label' : 'body'} center color={colors.textMuted} style={{ maxWidth: 380 }}>
+                  “My head is clear! You did that just by thinking. I’m Mo. Will you help me wake everyone else?”
+                </AppText>
+              </View>
+              <View style={{ gap: spacing.xs, alignSelf: 'stretch' }}>
+                {PROMISES.map((p) => (
+                  <View key={p.text} style={[styles.promise, { backgroundColor: palette[p.hue].soft }]}>
+                    <IconBubble icon={p.icon} hue={p.hue} size={short ? 28 : 34} filled />
+                    <AppText variant={short ? 'caption' : 'label'} style={{ flex: 1, fontFamily: fonts.bold }}>
+                      {p.text}
+                    </AppText>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </Animated.View>
+      </Screen>
+      {step === 'hello' ? <Confetti count={26} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
-  dotActive: { width: 24, backgroundColor: colors.primary },
-  skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  body: { alignItems: 'center', gap: spacing.md, flex: 1, justifyContent: 'center', paddingVertical: spacing.lg },
-  gameGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: spacing.xs },
-  gameChip: {
-    width: 100,
-    alignItems: 'center',
-    gap: 4,
-    padding: 8,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
+  dotNow: { width: 24, backgroundColor: colors.primary },
+  skip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 },
+  body: { alignItems: 'center', gap: spacing.sm, flexGrow: 1, justifyContent: 'center', paddingBottom: spacing.xs },
   promise: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    padding: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
     borderRadius: radius.md,
   },
 });

@@ -1,4 +1,4 @@
-import { ChartColumn, Gamepad2, House, Map, Settings, type LucideIcon } from 'lucide-react-native';
+import { Castle, Gamepad2, PawPrint, Swords, UserRound, type LucideIcon } from 'lucide-react-native';
 import { Tabs, type BottomTabBarProps } from 'expo-router/tabs';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -12,36 +12,41 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TabTip } from '@/components/guide/TabTip';
 import { AppText } from '@/components/ui/AppText';
 import { Bouncy } from '@/components/ui/Bouncy';
 import { useReduceMotion } from '@/hooks/useMotion';
-import { haptic } from '@/lib/feedback';
+import { isTip } from '@/guide/guide';
+import { tapFeedback } from '@/lib/feedback';
+import { useGuide } from '@/store/guide';
 import { colors, fonts, palette, radius, shadows } from '@/theme/tokens';
 
 const TABS: Record<string, { label: string; icon: LucideIcon; hue: keyof typeof palette }> = {
-  home: { label: 'Home', icon: House, hue: 'lavender' },
-  story: { label: 'Story', icon: Map, hue: 'coral' },
-  games: { label: 'Games', icon: Gamepad2, hue: 'sky' },
-  progress: { label: 'Progress', icon: ChartColumn, hue: 'mint' },
-  settings: { label: 'Settings', icon: Settings, hue: 'peach' },
+  home: { label: 'World', icon: Castle, hue: 'lavender' },
+  games: { label: 'Play', icon: Gamepad2, hue: 'sky' },
+  monsters: { label: 'Monsters', icon: PawPrint, hue: 'mint' },
+  arena: { label: 'Battle', icon: Swords, hue: 'coral' },
+  progress: { label: 'Profile', icon: UserRound, hue: 'peach' },
 };
 
 export default function TabsLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <PlayfulTabBar {...props} />}>
-      <Tabs.Screen name="home" options={{ title: 'Home' }} />
-      <Tabs.Screen name="story" options={{ title: 'Story' }} />
-      <Tabs.Screen name="games" options={{ title: 'Games' }} />
-      <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="home" options={{ title: 'World' }} />
+      <Tabs.Screen name="games" options={{ title: 'Play' }} />
+      <Tabs.Screen name="monsters" options={{ title: 'Monsters' }} />
+      <Tabs.Screen name="arena" options={{ title: 'Battle' }} />
+      <Tabs.Screen name="progress" options={{ title: 'Profile' }} />
     </Tabs>
   );
 }
 
 function PlayfulTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const here = state.routes[state.index].name;
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <TabTip tab={here} />
       <View style={[styles.bar, shadows.raised]} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const tab = TABS[route.name];
@@ -54,7 +59,9 @@ function PlayfulTabBar({ state, navigateToTab }: BottomTabBarProps) {
               focused={focused}
               onPress={() => {
                 if (!focused) {
-                  haptic('tap');
+                  tapFeedback();
+                  // Leaving a tab with its tip still open counts as having read it.
+                  if (isTip(here)) useGuide.getState().tipSeen(here);
                   navigateToTab(route.key);
                 }
               }}

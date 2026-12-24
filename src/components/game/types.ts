@@ -1,3 +1,4 @@
+import type { MarketPuzzle } from '@/games/logic/market';
 import type { Difficulty } from '@/games/types';
 import type { Hue } from '@/theme/tokens';
 
@@ -7,6 +8,8 @@ export interface AnswerExtra {
   answerMs?: number;
   reactionMs?: number;
   sequenceLength?: number;
+  /** Taps the answer took, when it is more than one. */
+  taps?: number;
 }
 
 /** Props every game's play area receives from the game screen. */
@@ -18,5 +21,7 @@ export interface GameBodyProps {
   correctSoFar: number;
   colorHelper: boolean;
   hue: Hue;
+  /** Story levels can give Sum Sprint a peso story. Other games ignore it. */
+  puzzle?: MarketPuzzle;
   onAnswer: (correct: boolean, extra?: AnswerExtra) => void;
 }

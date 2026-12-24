@@ -1,5 +1,6 @@
 import { comboMultiplier } from '@/games/scoring';
 import type { Difficulty, GameId, Rng } from '@/games/types';
+import type { MonsterId } from '@/monsters/catalog';
 
 /**
  * Duel: a brain race against a rival bot. Both sides answer the same kind of
@@ -23,7 +24,7 @@ export const RIVAL_MAX_HIT = 2;
 export interface Rival {
   id: string;
   /** Monster art from the story (the freed, friendly version). */
-  monsterId: string;
+  monsterId: MonsterId;
   name: string;
   title: string;
   difficulty: Difficulty;
@@ -91,6 +92,12 @@ export const RIVALS: Rival[] = [
     onDraw: 'A draw with the Champion? Impressive!',
   },
 ];
+
+/** Two marks out of five for the rival screen, worked out from how fast and how often it's right. */
+export function rivalSkill({ thinkMs: [lo, hi], accuracy }: Rival): { speed: number; brains: number } {
+  const marks = (share: number) => Math.min(5, Math.max(1, Math.round(2 + share * 3)));
+  return { speed: marks((3200 - (lo + hi) / 2) / 1600), brains: marks((accuracy - 0.65) / 0.25) };
+}
 
 /** How long each game takes to answer, relative to Sum Sprint, so rivals keep a fair pace in every game. */
 export const GAME_PACE: Record<GameId, number> = {

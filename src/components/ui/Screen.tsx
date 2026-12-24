@@ -19,6 +19,8 @@ export interface ScreenProps {
   tight?: boolean;
   /** Slowly drifting, twinkling background — for menu screens only, not games. */
   lively?: boolean;
+  /** A scene of its own behind the page, instead of the soft shapes. */
+  backdrop?: ReactNode;
 }
 
 /** Safe-area aware, centred, max-width page container. */
@@ -32,6 +34,7 @@ export function Screen({
   footer,
   tight = false,
   lively = false,
+  backdrop,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const padding = {
@@ -42,9 +45,14 @@ export function Screen({
   };
   return (
     <View style={[styles.root, { backgroundColor: background }]}>
-      {decorated ? <Backdrop lively={lively} /> : null}
+      {backdrop ?? (decorated ? <Backdrop lively={lively} /> : null)}
       {scroll ? (
-        <ScrollView contentContainerStyle={[padding, styles.scrollContent]} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[padding, styles.scrollContent]}
+          // A page that fits stays still, so dragging something in a game never pulls the page along.
+          alwaysBounceVertical={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
           <View style={[styles.inner, tight && styles.innerTight, contentStyle]}>{children}</View>
         </ScrollView>
       ) : (

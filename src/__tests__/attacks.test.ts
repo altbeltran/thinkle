@@ -52,11 +52,11 @@ function play(
 }
 
 describe('fog attacks', () => {
-  it('take more time on harder levels and from bosses', () => {
-    expect(attackMs({ difficulty: 'easy', boss: false })).toBe(3_000);
-    expect(attackMs({ difficulty: 'medium', boss: true })).toBe(4_000);
-    expect(attackMs({ difficulty: 'hard', boss: false })).toBe(4_000);
-    expect(attackMs({ difficulty: 'hard', boss: true })).toBe(5_000);
+  it('take more time on harder levels and from mini-bosses and the final boss', () => {
+    expect(attackMs({ difficulty: 'easy' })).toBe(3_000);
+    expect(attackMs({ difficulty: 'medium', boss: 'mini' })).toBe(4_000);
+    expect(attackMs({ difficulty: 'hard' })).toBe(4_000);
+    expect(attackMs({ difficulty: 'hard', boss: 'final' })).toBe(5_000);
   });
 
   it('are partly undone by every right answer, more for longer sequences', () => {

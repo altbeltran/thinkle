@@ -12,6 +12,8 @@ import {
   type StreakState,
 } from './daily';
 import { levelFromXp } from './levels';
+import type { MonsterId } from '@/monsters/catalog';
+import type { Amounts } from '@/world/resources';
 import { xpForSession } from './xp';
 
 export interface GameStats {
@@ -99,6 +101,13 @@ export interface SessionOutcome {
   workoutCompletedNow: boolean;
   challengeCompletedNow: boolean;
   unlocked: AchievementDef[];
+  /** What the round added to the village. Set once the round has been saved. */
+  earned?: Amounts;
+  /** How many village quests the round finished. */
+  questsFinished?: number;
+  /** Creatures the round made free, and those who are now a good enough friend to grow. */
+  joined?: MonsterId[];
+  closer?: MonsterId[];
 }
 
 function trimDailyXp(map: Record<string, number>, todayKey: string): Record<string, number> {

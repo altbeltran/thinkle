@@ -1,4 +1,4 @@
-import { numericOptions, pick, randInt } from '../rng';
+import { numericOptions, pick, randInt, shuffle } from '../rng';
 import { rampTier } from '../scoring';
 import type { ChoiceRound, Difficulty, Rng } from '../types';
 
@@ -172,10 +172,74 @@ export function distractorSpread(answer: number): number {
   return Math.max(3, Math.round(Math.abs(answer) * 0.2));
 }
 
+/**
+ * Sum Sprint asks in four ways:
+ *  - "solve":   7 + 5 = □
+ *  - "missing": 7 + □ = 12
+ *  - "sign":    7 □ 5 = 12, choose the sign
+ *  - "make":    make 12 with two of the numbers
+ */
+export type SprintVariant = 'solve' | 'missing' | 'sign' | 'make';
+
+/** Marks the empty spot in a line. */
+export const GAP = '□';
+
 export interface MathRushPrompt {
-  equation: Equation;
+  variant: SprintVariant;
+  /** The line on the board, with a GAP where the answer goes. */
+  line: string;
+  /** Screen-reader friendly version of the line. */
+  spoken: string;
   tier: number;
   terms: number;
+  /** The whole sum, answer included. Never sent to a phone in an online match. */
+  equation?: Equation;
+  /** make: the numbers to choose from, and what two of them add up to. */
+  tiles?: number[];
+  target?: number;
+}
+
+const SIGNS: readonly Operator[] = ['+', '−', '×', '÷'];
+
+/** Right answers in a round before each kind of question joins in, and the lowest tier it suits. */
+const SPRINT_UNLOCKS: Record<SprintVariant, { after: number; tier: number }> = {
+  solve: { after: 0, tier: 0 },
+  missing: { after: 2, tier: 0 },
+  make: { after: 4, tier: 0 },
+  sign: { after: 6, tier: 2 },
+};
+/** Ordinary sums come up more often than each of the others. */
+const SOLVE_SHARE = 0.4;
+
+/** Longer, harder and trickier problems are worth a little more. */
+export function mathRushBonus({ tier, terms, variant }: Pick<MathRushPrompt, 'tier' | 'terms' | 'variant'>): number {
+  return tier * 2 + (terms - 2) * 3 + { solve: 0, missing: 3, sign: 2, make: 5 }[variant];
+}
+
+/** Every way to choose two of `count` tiles, as answer ids: "0-1", "0-2"… */
+export function pairId(a: number, b: number): string {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
+const MAKE_MAX = [9, 12, 20, 35, 60, 90];
+
+/** Tiles where exactly one pair adds up to the target. */
+function makeTiles(tier: number, rng: Rng): { tiles: number[]; target: number; pair: [number, number] } {
+  const max = MAKE_MAX[tier];
+  const count = tier < 2 ? 4 : 5;
+  for (;;) {
+    const tiles: number[] = [];
+    while (tiles.length < count) {
+      const n = randInt(rng, 1, max);
+      if (!tiles.includes(n)) tiles.push(n);
+    }
+    const target = tiles[0] + tiles[1];
+    const sums: number[] = [];
+    tiles.forEach((a, i) => tiles.slice(i + 1).forEach((b) => sums.push(a + b)));
+    if (sums.filter((s) => s === target).length > 1) continue;
+    const mixed = shuffle(rng, tiles);
+    return { tiles: mixed, target, pair: [mixed.indexOf(tiles[0]), mixed.indexOf(tiles[1])] };
+  }
 }
 
 export function generateMathRushRound(
@@ -185,12 +249,89 @@ export function generateMathRushRound(
 ): ChoiceRound<MathRushPrompt> {
   const tier = mathTier(difficulty, correctSoFar);
   const terms = sprintTerms(difficulty, correctSoFar);
+  const tricks = (['missing', 'make', 'sign'] as const).filter(
+    (v) => correctSoFar >= SPRINT_UNLOCKS[v].after && tier >= SPRINT_UNLOCKS[v].tier,
+  );
+  const variant: SprintVariant = tricks.length === 0 || rng() < SOLVE_SHARE ? 'solve' : pick(rng, tricks);
+
+  if (variant === 'make') {
+    const { tiles, target, pair } = makeTiles(tier, rng);
+    const pairs = tiles.flatMap((_, i) => tiles.slice(i + 1).map((_, j) => [i, i + 1 + j] as const));
+    return {
+      kind: 'choice',
+      prompt: {
+        variant,
+        line: `${GAP} + ${GAP} = ${target}`,
+        spoken: `Two numbers that add up to ${target}`,
+        tier,
+        terms: 2,
+        tiles,
+        target,
+      },
+      options: pairs.map(([a, b]) => ({ id: pairId(a, b), label: `${tiles[a]} and ${tiles[b]}` })),
+      correctId: pairId(...pair),
+    };
+  }
+
+  if (variant === 'sign') {
+    let equation = generateEquation(tier, rng);
+    // 2 + 2 and 2 × 2 are both 4: only ask when a single sign fits.
+    while (SIGNS.filter((op) => solve(equation.a, op, equation.b) === equation.answer).length > 1)
+      equation = generateEquation(tier, rng);
+    const { a, b, answer, op } = equation;
+    return {
+      kind: 'choice',
+      prompt: {
+        variant,
+        line: `${a} ${GAP} ${b} = ${answer}`,
+        spoken: `${a} blank ${b} equals ${answer}. Which sign is missing?`,
+        tier,
+        terms: 2,
+        equation,
+      },
+      options: SIGNS.map((sign) => ({ id: sign, label: sign })),
+      correctId: op,
+    };
+  }
+
+  if (variant === 'missing') {
+    const equation = generateLongEquation(tier, Math.min(terms, 3), rng);
+    const words = equation.text.split(' ');
+    const at = randInt(rng, 0, equation.terms - 1) * 2;
+    const hidden = Number(words[at]);
+    const line = words.map((w, i) => (i === at ? GAP : w)).join(' ');
+    const say = words.map((w, i) => (i === at ? 'blank' : (SPOKEN_OP[w as Operator] ?? w))).join(' ');
+    return {
+      kind: 'choice',
+      prompt: {
+        variant,
+        line: `${line} = ${equation.answer}`,
+        spoken: `${say} equals ${equation.answer}. Which number is missing?`,
+        tier,
+        terms: equation.terms,
+        equation,
+      },
+      options: numberOptions(hidden, rng),
+      correctId: String(hidden),
+    };
+  }
+
   const equation = generateLongEquation(tier, terms, rng);
-  const values = numericOptions(rng, equation.answer, 4, distractorSpread(equation.answer));
   return {
     kind: 'choice',
-    prompt: { equation, tier, terms },
-    options: values.map((v) => ({ id: String(v), label: String(v) })),
+    prompt: {
+      variant,
+      line: `${equation.text} = ${GAP}`,
+      spoken: `${equation.spoken} equals what?`,
+      tier,
+      terms,
+      equation,
+    },
+    options: numberOptions(equation.answer, rng),
     correctId: String(equation.answer),
   };
+}
+
+function numberOptions(answer: number, rng: Rng) {
+  return numericOptions(rng, answer, 4, distractorSpread(answer)).map((v) => ({ id: String(v), label: String(v) }));
 }

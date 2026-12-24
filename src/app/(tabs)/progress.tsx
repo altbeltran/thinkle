@@ -1,25 +1,43 @@
-import { router } from 'expo-router';
-import { Award, CalendarCheck, Flame, Gamepad2, Gift, Map, Sparkles, Swords } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import {
+  Award,
+  CalendarCheck,
+  ChartColumn,
+  Flame,
+  Gamepad2,
+  Gift,
+  Map,
+  Settings,
+  Shirt,
+  Sparkles,
+  Swords,
+} from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AchievementBadge } from '@/components/AchievementBadge';
 import { GameArt } from '@/components/game/GameArt';
-import { Mascot } from '@/components/Mascot';
+import { StudentFace } from '@/components/Student';
+import { RoundRow } from '@/components/RoundRow';
 import { StatTile } from '@/components/StatTile';
+import { RankCard } from '@/components/rank/RankCard';
 import { AppText } from '@/components/ui/AppText';
 import { Bouncy } from '@/components/ui/Bouncy';
 import { Card } from '@/components/ui/Card';
+import { Chunky } from '@/components/ui/Chunky';
+import { LinkRow } from '@/components/ui/LinkRow';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
-import { GAMES, getGame } from '@/games/registry';
+import { GAMES } from '@/games/registry';
 import { accuracy } from '@/games/scoring';
-import type { GameMode } from '@/games/types';
 import { ACHIEVEMENTS } from '@/progression/achievements';
 import { activeStreak, dateKey, shiftDateKey } from '@/progression/daily';
 import { levelFromXp } from '@/progression/levels';
+import { countedLands } from '@/plus/access';
 import { useDuel } from '@/store/duel';
+import { useAccess } from '@/store/entitlements';
+import { useOnline } from '@/store/online';
 import { useProgress } from '@/store/progress';
 import { useStory } from '@/store/story';
 import { totalStars } from '@/story/rules';
@@ -27,29 +45,29 @@ import { useSettings } from '@/store/settings';
 import { colors, fonts, palette, radius, spacing, tabBarSpace } from '@/theme/tokens';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const DIFFICULTY_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
 // Rush is the one timed mode now; old 30s/60s bests stay saved but aren't shown.
 const BEST_MODES = [['rush', 'Rush best']] as const;
-const MODE_LABEL: Record<GameMode, string> = {
-  timed30: '30s',
-  timed60: '60s',
-  rush: 'Rush',
-  practice: 'Practice',
-  story: 'Story',
-  duel: 'Duel',
-};
 
-type Section = 'overview' | 'bests' | 'badges' | 'history';
+const SECTIONS = ['overview', 'bests', 'badges', 'history'] as const;
+type Section = (typeof SECTIONS)[number];
 
-export default function Progress() {
+export default function ProfileTab() {
   const p = useProgress();
-  const [section, setSection] = useState<Section>('overview');
+  const narrow = useWindowDimensions().width < 350;
+  // Kept in the address, so the Hall of Legends can open your badges directly.
+  const asked = useLocalSearchParams<{ section?: string }>().section;
+  const section = SECTIONS.find((s) => s === asked) ?? 'overview';
   const [badgeId, setBadgeId] = useState<string | null>(null);
   const showStreaks = useSettings((s) => s.showStreaks);
   const level = levelFromXp(p.xp);
   const today = dateKey(new Date());
   const unlockedCount = ACHIEVEMENTS.filter((a) => p.unlocked[a.id]).length;
-  const stars = totalStars(useStory((s) => s.stars));
+  const access = useAccess();
+  const stars = totalStars(
+    useStory((s) => s.stars),
+    countedLands(access),
+  );
+  const onlineMatches = useOnline((s) => s.rating?.played ?? 0);
   const duelWins = Object.values(useDuel((s) => s.wins)).reduce((a, b) => a + b, 0);
 
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -69,7 +87,31 @@ export default function Progress() {
 
   return (
     <Screen bottomInset={tabBarSpace} lively contentStyle={{ gap: spacing.md }}>
-      <AppText variant="title">Your progress</AppText>
+      <View style={styles.header}>
+        <AppText variant="title" style={{ flex: 1 }}>
+          Profile
+        </AppText>
+        <Chunky
+          color={palette.sunshine.base}
+          depth={4}
+          corner={16}
+          accessibilityLabel="Your look"
+          onPress={() => router.push('/wardrobe')}
+          faceStyle={styles.headerButton}>
+          <Shirt size={22} color={colors.text} strokeWidth={2.5} />
+        </Chunky>
+        <Chunky
+          color={colors.surface}
+          edge={colors.border}
+          outline={colors.border}
+          depth={4}
+          corner={16}
+          accessibilityLabel="Settings"
+          onPress={() => router.push('/settings')}
+          faceStyle={styles.headerButton}>
+          <Settings size={22} color={colors.text} strokeWidth={2.4} />
+        </Chunky>
+      </View>
 
       {/* Level strip */}
       <Bouncy
@@ -78,22 +120,24 @@ export default function Progress() {
         accessibilityRole="button"
         accessibilityLabel={`Level ${level.level}, ${level.title}. ${level.intoLevel} of ${level.levelSpan} XP. Open level rewards.`}
         style={[styles.levelCard, { backgroundColor: palette.lavender.soft }]}>
-        <Mascot mood="happy" size={60} animated={false} />
+        <StudentFace size={60} background={palette.sky.soft} />
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={styles.rowBetween}>
-            <AppText variant="subheading" numberOfLines={1} style={{ flex: 1, fontFamily: fonts.black }}>
-              {`Level ${level.level} · ${level.title}`}
-            </AppText>
-            <View style={styles.rewardsChip}>
-              <Gift size={14} color="#FFFFFF" />
-              <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
-                Rewards
-              </AppText>
-            </View>
-          </View>
+          <AppText
+            variant="subheading"
+            numberOfLines={narrow ? 2 : 1}
+            adjustsFontSizeToFit={!narrow}
+            style={{ fontFamily: fonts.black }}>
+            {`Level ${level.level} · ${level.title}`}
+          </AppText>
           <ProgressBar value={level.progress} height={10} label={`Level ${level.level} progress`} />
           <AppText variant="caption" color={colors.textMuted}>
             {level.intoLevel} / {level.levelSpan} XP · {p.xp} XP total
+          </AppText>
+        </View>
+        <View style={styles.rewardsChip}>
+          <Gift size={14} color="#FFFFFF" />
+          <AppText variant="caption" color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
+            Rewards
           </AppText>
         </View>
       </Bouncy>
@@ -101,7 +145,7 @@ export default function Progress() {
       <Segmented<Section>
         label="Progress section"
         value={section}
-        onChange={setSection}
+        onChange={(s) => router.setParams({ section: s })}
         options={[
           { value: 'overview', label: 'Stats' },
           { value: 'bests', label: 'Bests' },
@@ -135,6 +179,8 @@ export default function Progress() {
               <StatTile icon={CalendarCheck} hue="mint" value={String(p.challengesCompleted)} label="Challenges done" />
             )}
           </View>
+
+          {onlineMatches > 0 ? <RankCard ladder={false} /> : null}
 
           <Card
             style={{ gap: spacing.sm, padding: spacing.md }}
@@ -278,29 +324,20 @@ export default function Progress() {
               Your games will show up here.
             </AppText>
           ) : (
-            p.history.slice(0, 10).map((h, i) => {
-              const g = getGame(h.gameId)!;
-              return (
-                <View key={`${h.finishedAt}-${i}`} style={styles.historyRow}>
-                  <GameArt id={h.gameId} size={36} />
-                  <View style={{ flex: 1 }}>
-                    <AppText variant="label">{g.name}</AppText>
-                    <AppText variant="caption" color={colors.textMuted}>
-                      {`${MODE_LABEL[h.mode]} · ${DIFFICULTY_LABEL[h.difficulty]} · ${new Date(h.finishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}
-                    </AppText>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <AppText variant="label" style={{ fontFamily: fonts.black }}>
-                      {h.score}
-                    </AppText>
-                    <AppText variant="caption" color={palette.lavender.deep}>
-                      +{h.xp} XP
-                    </AppText>
-                  </View>
-                </View>
-              );
-            })
+            p.history.slice(0, 10).map((h, i) => <RoundRow key={`${h.finishedAt}-${i}`} round={h} />)
           )}
+        </Card>
+      ) : null}
+      {section === 'history' && p.history.length > 0 ? (
+        <Card padded={false}>
+          <LinkRow
+            icon={ChartColumn}
+            hue="mint"
+            title="Full history"
+            body="Every round, and how you’re doing week by week"
+            plus={!access.plus}
+            onPress={() => router.push('/history')}
+          />
         </Card>
       ) : null}
     </Screen>
@@ -308,6 +345,8 @@ export default function Progress() {
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  headerButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', gap: spacing.sm },
   levelCard: {
     flexDirection: 'row',
@@ -318,7 +357,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: palette.lavender.base,
   },
+  // On the edge of the card, like the tags on the games, so that the level's name has the whole line
   rewardsChip: {
+    position: 'absolute',
+    top: -13,
+    right: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -359,5 +402,4 @@ const styles = StyleSheet.create({
   },
   badgeGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.sm },
   badgeCell: { width: '25%', alignItems: 'center', paddingHorizontal: 2 },
-  historyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

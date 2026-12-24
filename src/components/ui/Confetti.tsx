@@ -53,7 +53,7 @@ export function Confetti({ seed = 7, count = 28 }: { seed?: number; count?: numb
   return (
     <View
       pointerEvents="none"
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
       {pieces.map((p, i) => (

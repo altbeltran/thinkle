@@ -35,7 +35,7 @@ export interface HudProps {
   multiplier: number;
   scorePop: HudPop | null;
   timePop: HudPop | null;
-  /** Rush mode: how fast the clock drains. A badge shows once it's above 1×. */
+  /** Rush mode: how fast the clock drains. A badge at the end of the time bar shows it once it's above 1×. */
   rate?: number;
   /** Rush: the clock is stopped by Freeze. */
   frozen?: boolean;
@@ -124,17 +124,6 @@ export function Hud({
               style={{ fontFamily: fonts.black, minWidth: 40 }}>
               {timed ? formatClock(remainingMs) : formatClock(elapsedMs, false)}
             </AppText>
-            {rate > 1 ? (
-              <Animated.View
-                key={rate}
-                entering={reduceMotion ? undefined : ZoomIn.springify().damping(8)}
-                style={styles.speed}>
-                <Zap size={14} color={palette.sky.deep} fill={palette.sky.deep} />
-                <AppText variant="label" color={palette.sky.deep} style={{ fontFamily: fonts.black }}>
-                  {formatRate(rate)}
-                </AppText>
-              </Animated.View>
-            ) : null}
           </Animated.View>
           {timePop && !reduceMotion ? (
             <FloatAway
@@ -145,9 +134,7 @@ export function Hud({
           ) : null}
         </View>
 
-        <View style={{ flex: 1 }} />
-
-        <View>
+        <View style={{ marginLeft: 'auto' }}>
           <Animated.View
             style={[styles.pill, { backgroundColor: palette.sunshine.soft }, scoreStyle]}
             accessible
@@ -196,6 +183,20 @@ export function Hud({
               animate={false}
             />
           </View>
+          {rate > 1 ? (
+            // How fast the bar runs out. It stands here so that the clock never changes its size.
+            <Animated.View
+              key={rate}
+              entering={reduceMotion ? undefined : ZoomIn.springify().damping(8)}
+              style={styles.speed}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants">
+              <Zap size={13} color={palette.sky.deep} fill={palette.sky.deep} />
+              <AppText variant="label" color={palette.sky.deep} style={{ fontFamily: fonts.black }}>
+                {formatRate(rate)}
+              </AppText>
+            </Animated.View>
+          ) : null}
           {abilities}
         </View>
       ) : null}
@@ -255,9 +256,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    paddingLeft: 6,
-    borderLeftWidth: 1.5,
-    borderLeftColor: colors.border,
+    height: 24,
+    // Taller than the bar, without making its row taller
+    marginVertical: -7,
+    paddingHorizontal: 7,
+    borderRadius: 12,
+    backgroundColor: palette.sky.soft,
   },
   badge: {
     flexDirection: 'row',

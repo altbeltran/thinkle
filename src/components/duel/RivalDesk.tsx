@@ -1,6 +1,6 @@
 import { Check, X } from 'lucide-react-native';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -42,7 +42,7 @@ function Chip({ colorKey, colorHelper }: { colorKey: string; colorHelper: boolea
   );
 }
 
-function Token({ token, colorHelper }: { token: DeskToken; colorHelper: boolean }) {
+function Token({ token, colorHelper, narrow }: { token: DeskToken; colorHelper: boolean; narrow: boolean }) {
   if (token.inkKey) {
     // Ink Trick word: printed in its ink color on the dark stage, like in the game.
     return (
@@ -60,9 +60,18 @@ function Token({ token, colorHelper }: { token: DeskToken; colorHelper: boolean 
   return (
     <View style={styles.token}>
       {token.chipKey ? <Chip colorKey={token.chipKey} colorHelper={colorHelper} /> : null}
-      <AppText variant="label" numberOfLines={1} style={{ fontFamily: fonts.heavy, color: colors.text }}>
-        {token.text}
-      </AppText>
+      {token.text ? (
+        <AppText
+          variant="label"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[
+            { fontFamily: fonts.heavy, color: colors.text },
+            token.text.length > 10 && { fontSize: narrow ? 11 : 12.5 },
+          ]}>
+          {token.text}
+        </AppText>
+      ) : null}
     </View>
   );
 }
@@ -115,6 +124,7 @@ export function RivalDesk({
   colorHelper: boolean;
 }) {
   const reduceMotion = useReduceMotion();
+  const narrow = useWindowDimensions().width < 350;
   const progress = useSharedValue(0);
   const pop = useSharedValue(1);
   const status = desk?.status ?? 'thinking';
@@ -153,6 +163,8 @@ export function RivalDesk({
 
   const q = desk?.question;
   const answer = q ? (status === 'wrong' ? q.wrong : q.right) : null;
+  // Where the word names the color, very small phones can do without the square beside it.
+  const named = narrow && !!answer?.chipKey && answer.text === getColor(answer.chipKey).name;
   const a11y = !q
     ? `${name} is getting ready.`
     : status === 'thinking'
@@ -163,7 +175,7 @@ export function RivalDesk({
     <View style={styles.desk} accessible accessibilityLabel={a11y}>
       <View style={styles.row}>
         <View style={styles.prompt}>
-          {q ? q.prompt.map((t, i) => <Token key={i} token={t} colorHelper={colorHelper} />) : null}
+          {q ? q.prompt.map((t, i) => <Token key={i} token={t} colorHelper={colorHelper} narrow={narrow} />) : null}
         </View>
         {status === 'thinking' || !answer ? (
           <View style={[styles.answer, styles.answerThinking]}>
@@ -171,19 +183,26 @@ export function RivalDesk({
           </View>
         ) : (
           <Animated.View
-            style={[styles.answer, status === 'right' ? styles.answerRight : styles.answerWrong, popStyle]}>
+            style={[
+              styles.answer,
+              narrow && { paddingHorizontal: 7 },
+              status === 'right' ? styles.answerRight : styles.answerWrong,
+              popStyle,
+            ]}>
             {status === 'right' ? (
               <Check size={14} color={colors.success} strokeWidth={3.5} />
             ) : (
               <X size={14} color={colors.textMuted} strokeWidth={3.5} />
             )}
-            {answer.chipKey ? <Chip colorKey={answer.chipKey} colorHelper={colorHelper} /> : null}
+            {answer.chipKey && !named ? <Chip colorKey={answer.chipKey} colorHelper={colorHelper} /> : null}
             <AppText
               variant="label"
               numberOfLines={1}
+              adjustsFontSizeToFit
               color={status === 'right' ? colors.success : colors.textMuted}
               style={[
                 { fontFamily: fonts.black, flexShrink: 1 },
+                narrow && { fontSize: 12 },
                 status === 'wrong' && { textDecorationLine: 'line-through' },
               ]}>
               {answer.text}

@@ -1,10 +1,10 @@
-import { randInt } from '../rng';
+import { pick, randInt } from '../rng';
 import type { Difficulty, Rng } from '../types';
 
 /**
- * Digit Vault — a sequence flashes up, then hides; the player types it back.
- * The sequence grows by one after a correct answer and shrinks by one after a
- * miss (never below the starting length), so it always stays within reach.
+ * Digit Vault — a code flashes up, then hides; the player types it back, and every right
+ * digit opens one lock. The code grows by one after a correct answer and shrinks by one
+ * after a miss (never below the starting length), so it always stays within reach.
  */
 export const MEMORY_START_LENGTH: Record<Difficulty, number> = { easy: 3, medium: 4, hard: 5 };
 export const MEMORY_MAX_LENGTH = 12;
@@ -33,13 +33,68 @@ export function nextLength(current: number, wasCorrect: boolean, difficulty: Dif
   return Math.max(current - 1, min);
 }
 
-export function checkSequence(input: string, sequence: string): boolean {
-  return input.trim() === sequence;
+/**
+ * What a vault asks for:
+ *  - "plain":   see the whole code, type it.
+ *  - "flash":   the digits show up one at a time.
+ *  - "reverse": type the code backwards.
+ */
+export type VaultTwist = 'plain' | 'flash' | 'reverse';
+
+/** Vaults opened in a round before each twist joins in. */
+const VAULT_UNLOCKS: Record<VaultTwist, number> = { plain: 0, flash: 2, reverse: 4 };
+
+export function vaultTwist(opened: number, rng: Rng): VaultTwist {
+  return pick(
+    rng,
+    (Object.keys(VAULT_UNLOCKS) as VaultTwist[]).filter((t) => opened >= VAULT_UNLOCKS[t]),
+  );
 }
 
-/** Bonus points grow with sequence length. */
-export function memoryBonus(length: number): number {
-  return length * 3;
+/** Backwards is harder to hold on to, so those codes are one digit shorter. */
+export function vaultLength(length: number, twist: VaultTwist): number {
+  return twist === 'reverse' ? Math.max(3, length - 1) : length;
+}
+
+/** The digits in the order they must be typed. */
+export function vaultAnswer(sequence: string, twist: VaultTwist): string {
+  return twist === 'reverse' ? [...sequence].reverse().join('') : sequence;
+}
+
+/** How long each digit of a "flash" code stays up. */
+export function flashStepMs(difficulty: Difficulty): number {
+  return Math.round(620 * SHOW_FACTOR[difficulty]);
+}
+
+/** Wrong digits a vault forgives: the first one only uses up the spare key. */
+export const SPARE_KEYS = 1;
+
+export interface VaultState {
+  /** Locks opened so far. */
+  opened: number;
+  /** Wrong digits typed so far. */
+  slips: number;
+}
+
+export type VaultPress = 'click' | 'spare' | 'open' | 'jammed';
+
+/** One digit typed: opens the next lock, uses the spare key, opens the vault, or jams it. */
+export function pressDigit(
+  answer: string,
+  state: VaultState,
+  digit: string,
+): { state: VaultState; result: VaultPress } {
+  if (answer[state.opened] === digit) {
+    const opened = state.opened + 1;
+    return { state: { ...state, opened }, result: opened === answer.length ? 'open' : 'click' };
+  }
+  const slips = state.slips + 1;
+  return { state: { ...state, slips }, result: slips > SPARE_KEYS ? 'jammed' : 'spare' };
+}
+
+/** Bonus points grow with the code, with a little extra for a twist or for keeping the spare key. */
+export function memoryBonus(length: number, twist: VaultTwist = 'plain', slips = 0): number {
+  return length * 3 + { plain: 0, flash: 4, reverse: 8 }[twist] + (slips === 0 ? 3 : 0);
 }
 
 /**

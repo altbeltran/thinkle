@@ -8,6 +8,8 @@ export interface StartOptions {
   /** Skip the intro and go straight to the countdown (used by "Play again"). */
   autostart?: boolean;
   replace?: boolean;
+  /** Part of a "My workout" run, so the results screen offers the next game. */
+  workout?: boolean;
 }
 
 export function openGame(id: GameId, opts: StartOptions = {}) {
@@ -15,6 +17,7 @@ export function openGame(id: GameId, opts: StartOptions = {}) {
   if (opts.mode) params.mode = opts.mode;
   if (opts.difficulty) params.difficulty = opts.difficulty;
   if (opts.autostart) params.autostart = '1';
+  if (opts.workout) params.workout = '1';
   const href = { pathname: '/game/[id]' as const, params: params as { id: string } };
   if (opts.replace) router.replace(href);
   else router.push(href);
